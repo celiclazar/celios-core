@@ -4,6 +4,7 @@ namespace Celios\Core\Filament\Resources\Pages\Tables;
 
 use Celios\Core\Enums\PageType;
 use Celios\Core\Models\Page;
+use Celios\Core\Services\ModuleManager;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -80,7 +81,7 @@ class PagesTable
                     ->color('primary')
                     ->visible(fn () => Route::has('admin.visual_builder.edit') && (
                         (auth()->user() && (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('super-admin')))
-                        || \Celios\Core\Services\ModuleManager::isEnabled('visual_builder')
+                        || ModuleManager::isEnabled('visual_builder')
                     ))
                     ->url(fn (Page $record): ?string => Route::has('admin.visual_builder.edit')
                         ? route('admin.visual_builder.edit', ['page' => $record->id])
@@ -127,7 +128,7 @@ class PagesTable
                     DeleteBulkAction::make()
                         ->label(fn () => __('actions.delete_selected'))
                         ->action(function (Collection $records) {
-                            $records->reject(fn (Page $page) => $page->isSystem())->each->delete();
+                            $records->reject(fn ($page) => $page instanceof Page && $page->isSystem())->each->delete();
                         }),
                 ])->label(fn () => __('actions.bulk_actions')),
             ]);

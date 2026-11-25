@@ -3,22 +3,23 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="canonical" href="{{ url('/' . app()->getLocale() . '/' . $page->getTranslation('slug', app()->getLocale())) }}" />
+    <link rel="canonical" href="{{ $page->getUrl(app()->getLocale()) }}" />
 
     {{-- Multilingual Hreflang Tags --}}
-    @foreach(['sr', 'en', 'it'] as $lang)
-        @php $langSlug = $page->getTranslation('slug', $lang); @endphp
+    @foreach(active_locale_codes() as $lang)
+        @php $langSlug = $page->getTranslation('slug', $lang, false); @endphp
         @if(!empty($langSlug))
-            <link rel="alternate" hreflang="{{ $lang }}" href="{{ url("/{$lang}/{$langSlug}") }}" />
+            <link rel="alternate" hreflang="{{ $lang }}" href="{{ $page->getUrl($lang) }}" />
         @endif
     @endforeach
+    <link rel="alternate" hreflang="x-default" href="{{ $page->getUrl(default_locale()) }}" />
 
     <title>{{ $page->getTranslation('title', app()->getLocale()) }} - {{ current_brand()?->name ?? 'Celios' }}</title>
 
     {{-- Global Styles & Fonts --}}
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <link rel="stylesheet" href="{{ asset('themes/starter-theme/assets/css/theme.css') }}">
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js" @nonce></script>
 </head>
 <body class="bg-surface font-body-md text-body-md text-on-surface antialiased min-h-screen flex flex-col">
 
@@ -41,6 +42,6 @@
     {{-- Theme Footer --}}
     @include('partials.footer')
 
-    <script src="{{ asset('themes/starter-theme/assets/js/theme.js') }}"></script>
+    <script src="{{ asset('themes/starter-theme/assets/js/theme.js') }}" @nonce></script>
 </body>
 </html>

@@ -6,6 +6,7 @@ use Celios\Core\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class InstallCeliosCommand extends Command
@@ -108,7 +109,7 @@ class InstallCeliosCommand extends Command
         Role::firstOrCreate(['name' => 'panel_user', 'guard_name' => 'web']);
 
         if (Schema::hasTable('permissions')) {
-            $permissions = \Spatie\Permission\Models\Permission::all();
+            $permissions = Permission::all();
             if ($permissions->isNotEmpty()) {
                 $admin->syncPermissions($permissions);
             }

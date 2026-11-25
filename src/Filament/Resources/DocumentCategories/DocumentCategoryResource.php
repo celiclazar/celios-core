@@ -13,6 +13,7 @@ use Celios\Core\Models\DocumentCategory;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class DocumentCategoryResource extends Resource
 {
@@ -65,7 +66,7 @@ class DocumentCategoryResource extends Resource
         return __('sidebar.document_category_single');
     }
 
-    public static function getRecordTitle(?\Illuminate\Database\Eloquent\Model $record): ?string
+    public static function getRecordTitle(?Model $record): ?string
     {
         return $record instanceof DocumentCategory ? $record->displayTitle() : null;
     }

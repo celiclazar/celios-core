@@ -2,14 +2,18 @@
 
 namespace Celios\Core\Http\Controllers\Api\V1;
 
+use Celios\Core\Exceptions\MalwareDetectedException;
 use Celios\Core\Http\Controllers\Controller;
 use Celios\Core\Http\Resources\V1\DocumentResource;
 use Celios\Core\Models\Document;
 use Celios\Core\Models\DocumentDownloadLog;
+use Celios\Core\Services\Security\FileScannerInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentController extends Controller
@@ -126,27 +130,90 @@ class DocumentController extends Controller
             ], 404);
         }
 
-        $fileName = $document->file_name ?: basename($document->file_path);
+        $fileName = sanitize_header_filename($document->file_name ?: basename($document->file_path));
+
+        $mime = null;
+        try {
+            $mime = $disk->mimeType($document->file_path);
+        } catch (\Throwable) {
+            $mime = null;
+        }
+
+        if (! is_safe_inline_preview_mime($mime)) {
+            return $disk->download($document->file_path, $fileName, [
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
 
         return $disk->response($document->file_path, $fileName, [
             'Content-Disposition' => 'inline; filename="'.$fileName.'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
         ]);
+    }
+
+    /**
+     * List all documents including unpublished/internal (Admin).
+     */
+    public function adminIndex(Request $request): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Document::class);
+
+        $perPage = min(max($request->integer('per_page', 15), 1), 50);
+
+        return DocumentResource::collection(
+            Document::query()->with('category')->latest('id')->paginate($perPage)->withQueryString()
+        );
+    }
+
+    /**
+     * Show any document (Admin).
+     */
+    public function adminShow(Document $document): DocumentResource
+    {
+        $this->authorize('view', $document);
+
+        return new DocumentResource($document->load('category'));
     }
 
     /**
      * Upload and create a new document (Admin).
      */
-    public function store(Request $request): DocumentResource
+    public function store(Request $request): DocumentResource|JsonResponse
     {
+        $this->authorize('create', Document::class);
+
         $validated = $request->validate([
             'category_id' => ['nullable', 'integer', 'exists:document_categories,id'],
             'title' => ['required', 'array'],
             'slug' => ['required', 'array'],
             'description' => ['nullable', 'array'],
-            'file' => ['required_without:file_path', 'file', 'max:51200'],
-            'file_path' => ['required_without:file', 'string'],
+            'file' => [
+                'required_without:file_path',
+                'file',
+                'max:51200',
+                'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,jpg,jpeg,png,webp,zip',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value instanceof UploadedFile) {
+                        $ext = strtolower($value->getClientOriginalExtension());
+                        $dangerous = ['php', 'phtml', 'phar', 'exe', 'bat', 'sh', 'svg', 'html', 'htm', 'js', 'cmd', 'cgi', 'pl', 'py'];
+                        if (in_array($ext, $dangerous, true)) {
+                            $fail("Files with extension [{$ext}] are forbidden.");
+                        }
+                    }
+                },
+            ],
+            'file_path' => [
+                'required_without:file',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && (str_contains($value, '..') || str_starts_with($value, '/') || str_contains($value, '\\'))) {
+                        $fail('Invalid document file path.');
+                    }
+                },
+            ],
             'version' => ['nullable', 'string', 'max:50'],
-            'access_level' => ['nullable', 'string', 'in:public,authenticated,role_based'],
+            'access_level' => ['nullable', 'string', 'in:public,authenticated,role_based,internal'],
             'allowed_roles' => ['nullable', 'array'],
             'is_published' => ['boolean'],
             'published_at' => ['nullable', 'date'],
@@ -154,10 +221,20 @@ class DocumentController extends Controller
 
         if ($request->hasFile('file')) {
             $uploaded = $request->file('file');
-            $validated['file_path'] = $uploaded->store('uploads/' . date('Y/m'), 'documents');
+            try {
+                app(FileScannerInterface::class)->scan($uploaded);
+            } catch (MalwareDetectedException) {
+                return response()->json([
+                    'message' => 'The uploaded file failed security scanning.',
+                ], 422);
+            }
+
+            $ext = strtolower($uploaded->getClientOriginalExtension() ?: 'bin');
+            $storedName = Str::uuid().'.'.$ext;
+            $validated['file_path'] = $uploaded->storeAs('uploads/'.date('Y/m'), $storedName, 'documents');
             $validated['file_name'] = $uploaded->getClientOriginalName();
             $validated['file_size'] = $uploaded->getSize();
-            $validated['file_type'] = strtolower($uploaded->getClientOriginalExtension());
+            $validated['file_type'] = $ext;
         }
 
         unset($validated['file']);
@@ -173,13 +250,15 @@ class DocumentController extends Controller
      */
     public function update(Request $request, Document $document): DocumentResource
     {
+        $this->authorize('update', $document);
+
         $validated = $request->validate([
             'category_id' => ['nullable', 'integer', 'exists:document_categories,id'],
             'title' => ['sometimes', 'required', 'array'],
             'slug' => ['sometimes', 'required', 'array'],
             'description' => ['nullable', 'array'],
             'version' => ['nullable', 'string', 'max:50'],
-            'access_level' => ['nullable', 'string', 'in:public,authenticated,role_based'],
+            'access_level' => ['nullable', 'string', 'in:public,authenticated,role_based,internal'],
             'allowed_roles' => ['nullable', 'array'],
             'is_published' => ['boolean'],
             'published_at' => ['nullable', 'date'],
@@ -195,6 +274,8 @@ class DocumentController extends Controller
      */
     public function destroy(Document $document): JsonResponse
     {
+        $this->authorize('delete', $document);
+
         $document->delete();
 
         return response()->json([

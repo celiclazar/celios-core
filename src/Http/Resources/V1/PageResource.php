@@ -24,7 +24,7 @@ class PageResource extends JsonResource
             'id' => $this->id,
             'title' => $this->getTranslation('title', $locale, false) ?: $this->title,
             'slug' => $this->getTranslation('slug', $locale, false) ?: $this->slug,
-            'type' => $this->type?->value ?? $this->type,
+            'type' => $this->type instanceof \BackedEnum ? $this->type->value : $this->type,
             'content' => $this->content,
             'is_visible' => (bool) $this->is_visible,
             'created_at' => $this->created_at?->toIso8601String(),

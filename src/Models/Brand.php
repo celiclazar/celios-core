@@ -303,7 +303,7 @@ class Brand extends Model
     protected static function hydrateFromCachePayload(array $payload): self
     {
         /** @var self $brand */
-        $brand = (new static)->newFromBuilder($payload['attributes']);
+        $brand = (new self)->newFromBuilder($payload['attributes']);
         $relations = $payload['relations'] ?? [];
 
         foreach (['logoLight', 'logoDark', 'faviconMedia'] as $relation) {

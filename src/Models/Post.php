@@ -4,13 +4,14 @@ namespace Celios\Core\Models;
 
 use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Traits\HasLocalizedDisplay;
+use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Translatable\HasTranslations;
 
 class Post extends Model
 {
-    use HasLocalizedDisplay, HasTranslations;
+    use HasLocalizedDisplay, HasTranslations, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'category_id',
@@ -49,16 +50,25 @@ class Post extends Model
         });
     }
 
+    /**
+     * @return BelongsTo<Category, $this>
+     */
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'author_id');
     }
 
+    /**
+     * @return BelongsTo<Media, $this>
+     */
     public function featuredImage(): BelongsTo
     {
         return $this->belongsTo(Media::class, 'featured_image_id');

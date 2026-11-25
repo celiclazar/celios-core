@@ -3,6 +3,7 @@
 namespace Celios\Core\Filament\Pages;
 
 use BackedEnum;
+use Celios\Core\Filament\Traits\HasModuleToggle;
 use Celios\Core\Models\Menu;
 use Celios\Core\Models\Setting;
 use Celios\Core\Services\ThemeInstallerService;
@@ -18,10 +19,12 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Collection;
-use Celios\Core\Filament\Traits\HasModuleToggle;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
+/**
+ * @property-read Schema $form
+ */
 class ThemeSettingsPage extends Page
 {
     use HasModuleToggle;
@@ -97,17 +100,20 @@ class ThemeSettingsPage extends Page
                 ->label(__('themes.install_theme'))
                 ->icon('heroicon-o-arrow-up-tray')
                 ->color('primary')
+                ->visible(fn (): bool => $this->canInstallThemes())
                 ->modalHeading(__('themes.upload_theme'))
                 ->modalDescription(__('themes.upload_theme_description'))
                 ->schema([
                     FileUpload::make('theme_zip')
                         ->label(__('themes.theme_zip_label'))
-                        ->acceptedFileTypes(['application/zip', 'application/x-zip-compressed', 'application/octet-stream'])
+                        ->acceptedFileTypes(['application/zip', 'application/x-zip-compressed'])
                         ->disk('local')
                         ->directory('temp-themes')
                         ->required(),
                 ])
                 ->action(function (array $data) {
+                    abort_unless($this->canInstallThemes(), 403, 'Only super administrators can install themes.');
+
                     $relativePath = $data['theme_zip'] ?? null;
                     if (! $relativePath) {
                         return;
@@ -135,8 +141,19 @@ class ThemeSettingsPage extends Page
         ];
     }
 
+    public function canInstallThemes(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null
+            && method_exists($user, 'hasRole')
+            && ($user->hasRole('super_admin') || $user->hasRole('super-admin'));
+    }
+
     public function activateTheme(string $themeId): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $themeManager = app(ThemeManager::class);
         if ($themeManager->setActiveTheme($themeId)) {
             Notification::make()

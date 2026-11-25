@@ -13,6 +13,7 @@ use Celios\Core\Models\Post;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class PostResource extends Resource
 {
@@ -81,7 +82,7 @@ class PostResource extends Resource
         return __('sidebar.post_single');
     }
 
-    public static function getRecordTitle(?\Illuminate\Database\Eloquent\Model $record): ?string
+    public static function getRecordTitle(?Model $record): ?string
     {
         return $record instanceof Post ? $record->displayTitle() : null;
     }

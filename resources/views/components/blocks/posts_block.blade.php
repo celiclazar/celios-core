@@ -136,7 +136,7 @@
 
 @if(!empty($schemaPosts['itemListElement']))
 <script type="application/ld+json">
-{!! json_encode($schemaPosts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) !!}
+{!! json_encode($schemaPosts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_PRETTY_PRINT) !!}
 </script>
 @endif
 @endif

@@ -4,15 +4,17 @@ namespace Celios\Core\Models;
 
 use Celios\Core\Enums\DocumentAccessLevel;
 use Celios\Core\Traits\HasLocalizedDisplay;
+use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Spatie\Translatable\HasTranslations;
 
 class Document extends Model
 {
-    use HasLocalizedDisplay, HasTranslations;
+    use HasLocalizedDisplay, HasTranslations, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'category_id',
@@ -67,16 +69,25 @@ class Document extends Model
         });
     }
 
+    /**
+     * @return BelongsTo<DocumentCategory, $this>
+     */
     public function category(): BelongsTo
     {
         return $this->belongsTo(DocumentCategory::class, 'category_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');
     }
 
+    /**
+     * @return HasMany<DocumentDownloadLog, $this>
+     */
     public function downloadLogs(): HasMany
     {
         return $this->hasMany(DocumentDownloadLog::class);
@@ -84,7 +95,7 @@ class Document extends Model
 
     public function canAccess(?User $user): bool
     {
-        if ($user && method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
+        if ($user && $user->hasRole('super_admin')) {
             return true;
         }
 
@@ -121,7 +132,7 @@ class Document extends Model
 
     public function scopeVisibleToUser($query, ?User $user)
     {
-        if ($user && method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
+        if ($user && $user->hasRole('super_admin')) {
             return $query;
         }
 
@@ -146,14 +157,12 @@ class Document extends Model
                 });
 
                 // Roles level
-                if (method_exists($user, 'roles')) {
-                    $userRoles = $user->roles()->pluck('name')->toArray();
-                    foreach ($userRoles as $role) {
-                        $q->orWhere(function ($sub) use ($role) {
-                            $sub->where('access_level', DocumentAccessLevel::ROLES->value)
-                                ->whereJsonContains('allowed_roles', $role);
-                        });
-                    }
+                $userRoles = $user->roles()->pluck('name')->toArray();
+                foreach ($userRoles as $role) {
+                    $q->orWhere(function ($sub) use ($role) {
+                        $sub->where('access_level', DocumentAccessLevel::ROLES->value)
+                            ->whereJsonContains('allowed_roles', $role);
+                    });
                 }
 
                 // Internal level if staff/admin
@@ -244,7 +253,7 @@ class Document extends Model
     {
         $targetLocale = $locale ?? app()->getLocale();
 
-        return \Illuminate\Support\Facades\URL::temporarySignedRoute(
+        return URL::temporarySignedRoute(
             'documents.download.signed',
             now()->addMinutes($expirationMinutes),
             [

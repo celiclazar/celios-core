@@ -13,6 +13,7 @@ use Celios\Core\Models\Form;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class FormResource extends Resource
 {
@@ -75,7 +76,7 @@ class FormResource extends Resource
         ];
     }
 
-    public static function getRecordTitle(?\Illuminate\Database\Eloquent\Model $record): ?string
+    public static function getRecordTitle(?Model $record): ?string
     {
         return $record instanceof Form ? $record->displayTitle() : null;
     }

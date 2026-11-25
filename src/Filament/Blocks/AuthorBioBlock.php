@@ -18,64 +18,61 @@ class AuthorBioBlock
             ->icon('heroicon-o-user')
             ->schema([
                 TextInput::make('photo_url')
-                    ->label('URL fotografije autora')
-                    ->default('https://lh3.googleusercontent.com/aida/AEtjO1UU1cY31xFr14rSP0jI718ew9dhGfi6yJolDgQ_8AIxsjp2a3xkkN6yOKqbhVCLm0dflK0rbwxIw3y1Z866K6Nnu8E0eUQUC7wTrParVz4K6uNsjTNloRRLDvMJaFbG9Wtz3v1K-6UsZOdqx9YI109M5KZNCOMbqwQvnTCvlLhCE8WY-IO3670lKXgfkus3QJFiycEkhWCroXmDOw65fEE9MReqRXyrq_fuVbY9ijLVZRASocFv2L1cxg0')
-                    ->required(),
+                    ->label('Author Photo URL')
+                    ->placeholder('https://example.com/images/author.jpg')
+                    ->url(),
 
                 TextInput::make('author_name')
-                    ->label('Ime autora')
-                    ->default('Filip V.')
+                    ->label('Author Name')
+                    ->placeholder('Jane Doe')
                     ->required(),
 
                 TextInput::make('author_role')
-                    ->label('Uloga / Titula')
-                    ->default('Full-stack Developer & UI Arhitekta'),
+                    ->label('Role / Title')
+                    ->placeholder('Lead Engineer'),
 
                 TextInput::make('author_location')
-                    ->label('Lokacija')
-                    ->default('Beograd, Srbija • Remote & Consulting'),
+                    ->label('Location')
+                    ->placeholder('Remote'),
 
                 TextInput::make('author_email')
-                    ->label('Email adresa')
-                    ->default('filip@celios.io'),
+                    ->label('Email Address')
+                    ->email()
+                    ->placeholder('author@example.com'),
 
                 TextInput::make('github_url')
-                    ->label('GitHub profil URL')
-                    ->default('#'),
+                    ->label('GitHub Profile URL')
+                    ->placeholder('https://github.com/...'),
 
                 TextInput::make('linkedin_url')
-                    ->label('LinkedIn profil URL')
-                    ->default('#'),
+                    ->label('LinkedIn Profile URL')
+                    ->placeholder('https://linkedin.com/in/...'),
 
                 TextInput::make('twitter_url')
-                    ->label('X / Twitter profil URL')
-                    ->default('#'),
+                    ->label('X / Twitter Profile URL')
+                    ->placeholder('https://x.com/...'),
 
                 TextInput::make('tech_stack')
-                    ->label('Tehnološki stack (razdvojeno zarezom)')
-                    ->default('Laravel 11, Filament v3, Tailwind CSS, Alpine.js, Livewire 3, PostgreSQL / Redis'),
+                    ->label('Technology Stack (comma-separated)')
+                    ->placeholder('Laravel, Filament, Tailwind CSS, Alpine.js'),
 
                 Tabs::make(fn () => __('blocks.translations'))
                     ->tabs(
                         TranslatableTabs::make(fn ($lang) => [
                             TextInput::make("section_tag.{$lang}")
-                                ->label('Tag sekcije ('.strtoupper($lang).')')
-                                ->default('O Autoru & Motivacija'),
+                                ->label('Section Tag ('.strtoupper($lang).')'),
 
                             TextInput::make("section_heading.{$lang}")
-                                ->label('Naslov sekcije ('.strtoupper($lang).')')
-                                ->required($lang === 'sr')
-                                ->default('Zašto sam napravio Celios CMS?'),
+                                ->label('Section Heading ('.strtoupper($lang).')')
+                                ->required($lang === default_locale()),
 
                             Textarea::make("story_paragraph_1.{$lang}")
-                                ->label('Priča - Pasus 1 ('.strtoupper($lang).')')
-                                ->rows(3)
-                                ->default('Kao full-stack inženjer i dizajner sa dugogodišnjim radom na custom web projektima, konstantno sam se susretao sa istom dilemom: WordPress je bio pretrpan nesigurnim dodacima i teškim za održavanje, dok su pure headless rešenja klijentima delovala previše apstraktno i hladno.'),
+                                ->label('Bio Paragraph 1 ('.strtoupper($lang).')')
+                                ->rows(3),
 
                             Textarea::make("story_paragraph_2.{$lang}")
-                                ->label('Priča - Pasus 2 ('.strtoupper($lang).')')
-                                ->rows(3)
-                                ->default('Celios CMS je rođen iz potrebe za čistom, beskompromisnom platformom. Spojio sam eleganciju i reaktivnost Filament v3 administracije sa robusnim Laravel backendom i čistim Tailwind komponentama. Rezultat je CMS u kome klijenti intuitivno uređuju višejezične sadržaje i slažu vizuelne blokove, a developeri imaju 100% čist Blade i PHP kod bez crnih kutija.'),
+                                ->label('Bio Paragraph 2 ('.strtoupper($lang).')')
+                                ->rows(3),
                         ])
                     ),
             ]);

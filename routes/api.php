@@ -2,7 +2,6 @@
 
 use Celios\Core\Http\Controllers\Api\V1\AuthController;
 use Celios\Core\Http\Controllers\Api\V1\CategoryController;
-use Celios\Core\Http\Controllers\Api\V1\CrmContactController;
 use Celios\Core\Http\Controllers\Api\V1\DocumentCategoryController;
 use Celios\Core\Http\Controllers\Api\V1\DocumentController;
 use Celios\Core\Http\Controllers\Api\V1\FormController;
@@ -10,7 +9,6 @@ use Celios\Core\Http\Controllers\Api\V1\MediaController;
 use Celios\Core\Http\Controllers\Api\V1\MenuController;
 use Celios\Core\Http\Controllers\Api\V1\NewsletterController;
 use Celios\Core\Http\Controllers\Api\V1\PageController;
-use Celios\Core\Http\Controllers\Api\V1\PaymentController;
 use Celios\Core\Http\Controllers\Api\V1\PostController;
 use Celios\Core\Http\Controllers\Api\V1\ProfileController;
 use Celios\Core\Http\Controllers\Api\V1\SectionController;
@@ -31,11 +29,14 @@ Route::prefix('v1')->group(function () {
     // AUTHENTICATION & PROFILE
     // ==========================================
     Route::prefix('auth')->group(function () {
-        Route::post('/register', [AuthController::class, 'register']);
+        Route::post('/register', [AuthController::class, 'register'])
+            ->middleware('throttle:10,1');
         Route::post('/login', [AuthController::class, 'login'])
             ->middleware('throttle:api-login');
-        Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
-        Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+        Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
+            ->middleware('throttle:5,1');
+        Route::post('/reset-password', [AuthController::class, 'resetPassword'])
+            ->middleware('throttle:5,1');
 
         Route::middleware('auth:sanctum')->group(function () {
             Route::get('/me', [AuthController::class, 'me']);
@@ -104,25 +105,17 @@ Route::prefix('v1')->group(function () {
     });
 
     // ==========================================
-    // PAYMENTS (PUBLIC / CHECKOUT)
-    // ==========================================
-    Route::middleware('module:payment')->group(function () {
-        Route::get('/payment-gateways', [PaymentController::class, 'gateways']);
-        Route::post('/payments/checkout', [PaymentController::class, 'checkout']);
-    });
-
-    // ==========================================
     // ADMIN / BACK-OFFICE ENDPOINTS
     // ==========================================
-    Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function () {
+    Route::middleware(['auth:sanctum', 'admin.access'])->prefix('admin')->group(function () {
 
         // Settings
         Route::put('/settings', [SettingsController::class, 'update']);
 
         // Pages & Revisions
-        Route::get('/pages', [PageController::class, 'index']);
+        Route::get('/pages', [PageController::class, 'adminIndex']);
         Route::post('/pages', [PageController::class, 'store']);
-        Route::get('/pages/{page}', [PageController::class, 'show']);
+        Route::get('/pages/{page}', [PageController::class, 'adminShow']);
         Route::put('/pages/{page}', [PageController::class, 'update']);
         Route::delete('/pages/{page}', [PageController::class, 'destroy']);
         Route::post('/pages/{page}/draft', [PageController::class, 'saveDraft']);
@@ -131,16 +124,16 @@ Route::prefix('v1')->group(function () {
         Route::post('/pages/{page}/revisions/{revision}/restore', [PageController::class, 'restoreRevision']);
 
         // Global Reusable Sections
-        Route::get('/sections', [SectionController::class, 'index']);
+        Route::get('/sections', [SectionController::class, 'adminIndex']);
         Route::post('/sections', [SectionController::class, 'store']);
-        Route::get('/sections/{section}', [SectionController::class, 'show']);
+        Route::get('/sections/{section}', [SectionController::class, 'adminShow']);
         Route::put('/sections/{section}', [SectionController::class, 'update']);
         Route::delete('/sections/{section}', [SectionController::class, 'destroy']);
 
         // Menus & Menu Items
-        Route::get('/menus', [MenuController::class, 'index']);
+        Route::get('/menus', [MenuController::class, 'adminIndex']);
         Route::post('/menus', [MenuController::class, 'store']);
-        Route::get('/menus/{menu}', [MenuController::class, 'show']);
+        Route::get('/menus/{menu}', [MenuController::class, 'adminShow']);
         Route::put('/menus/{menu}', [MenuController::class, 'update']);
         Route::delete('/menus/{menu}', [MenuController::class, 'destroy']);
         Route::post('/menus/{menu}/items', [MenuController::class, 'storeItem']);
@@ -150,8 +143,8 @@ Route::prefix('v1')->group(function () {
         // Media Library
         Route::get('/media', [MediaController::class, 'index']);
         Route::post('/media', [MediaController::class, 'store']);
-        Route::get('/media/{medium}', [MediaController::class, 'show']);
-        Route::delete('/media/{medium}', [MediaController::class, 'destroy']);
+        Route::get('/media/{media}', [MediaController::class, 'show']);
+        Route::delete('/media/{media}', [MediaController::class, 'destroy']);
 
         // Users
         Route::get('/users', [UserController::class, 'index']);
@@ -167,30 +160,30 @@ Route::prefix('v1')->group(function () {
 
         // Blog & Categories
         Route::middleware('module:blog')->group(function () {
-            Route::get('/posts', [PostController::class, 'index']);
+            Route::get('/posts', [PostController::class, 'adminIndex']);
             Route::post('/posts', [PostController::class, 'store']);
-            Route::get('/posts/{post}', [PostController::class, 'show']);
+            Route::get('/posts/{post}', [PostController::class, 'adminShow']);
             Route::put('/posts/{post}', [PostController::class, 'update']);
             Route::delete('/posts/{post}', [PostController::class, 'destroy']);
 
-            Route::get('/categories', [CategoryController::class, 'index']);
+            Route::get('/categories', [CategoryController::class, 'adminIndex']);
             Route::post('/categories', [CategoryController::class, 'store']);
-            Route::get('/categories/{category}', [CategoryController::class, 'show']);
+            Route::get('/categories/{category}', [CategoryController::class, 'adminShow']);
             Route::put('/categories/{category}', [CategoryController::class, 'update']);
             Route::delete('/categories/{category}', [CategoryController::class, 'destroy']);
         });
 
         // Documents & Document Categories
         Route::middleware('module:documents')->group(function () {
-            Route::get('/document-categories', [DocumentCategoryController::class, 'index']);
+            Route::get('/document-categories', [DocumentCategoryController::class, 'adminIndex']);
             Route::post('/document-categories', [DocumentCategoryController::class, 'store']);
-            Route::get('/document-categories/{category}', [DocumentCategoryController::class, 'show']);
-            Route::put('/document-categories/{category}', [DocumentCategoryController::class, 'update']);
-            Route::delete('/document-categories/{category}', [DocumentCategoryController::class, 'destroy']);
+            Route::get('/document-categories/{documentCategory}', [DocumentCategoryController::class, 'adminShow']);
+            Route::put('/document-categories/{documentCategory}', [DocumentCategoryController::class, 'update']);
+            Route::delete('/document-categories/{documentCategory}', [DocumentCategoryController::class, 'destroy']);
 
-            Route::get('/documents', [DocumentController::class, 'index']);
+            Route::get('/documents', [DocumentController::class, 'adminIndex']);
             Route::post('/documents', [DocumentController::class, 'store']);
-            Route::get('/documents/{document}', [DocumentController::class, 'show']);
+            Route::get('/documents/{document}', [DocumentController::class, 'adminShow']);
             Route::put('/documents/{document}', [DocumentController::class, 'update']);
             Route::delete('/documents/{document}', [DocumentController::class, 'destroy']);
         });
@@ -199,7 +192,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware('module:forms')->group(function () {
             Route::get('/forms', [FormController::class, 'index']);
             Route::post('/forms', [FormController::class, 'store']);
-            Route::get('/forms/{form}', [FormController::class, 'show']);
+            Route::get('/forms/{form}', [FormController::class, 'adminShow']);
             Route::put('/forms/{form}', [FormController::class, 'update']);
             Route::delete('/forms/{form}', [FormController::class, 'destroy']);
 
@@ -218,23 +211,6 @@ Route::prefix('v1')->group(function () {
             Route::get('/newsletter/campaigns/{campaign}', [NewsletterController::class, 'showCampaign']);
             Route::put('/newsletter/campaigns/{campaign}', [NewsletterController::class, 'updateCampaign']);
             Route::delete('/newsletter/campaigns/{campaign}', [NewsletterController::class, 'destroyCampaign']);
-        });
-
-        // CRM Contacts & Notes
-        Route::middleware('module:crm')->group(function () {
-            Route::get('/crm/contacts', [CrmContactController::class, 'index']);
-            Route::post('/crm/contacts', [CrmContactController::class, 'store']);
-            Route::get('/crm/contacts/{contact}', [CrmContactController::class, 'show']);
-            Route::put('/crm/contacts/{contact}', [CrmContactController::class, 'update']);
-            Route::delete('/crm/contacts/{contact}', [CrmContactController::class, 'destroy']);
-            Route::post('/crm/contacts/{contact}/notes', [CrmContactController::class, 'storeNote']);
-        });
-
-        // Payments
-        Route::middleware('module:payment')->group(function () {
-            Route::get('/payments', [PaymentController::class, 'index']);
-            Route::get('/payments/{payment}', [PaymentController::class, 'show']);
-            Route::post('/payments/{payment}/refund', [PaymentController::class, 'refund']);
         });
     });
 

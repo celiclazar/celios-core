@@ -7,17 +7,19 @@ use Celios\Core\Http\Resources\V1\FormResource;
 use Celios\Core\Http\Resources\V1\FormSubmissionResource;
 use Celios\Core\Models\Form;
 use Celios\Core\Models\FormSubmission;
-use Celios\Core\Notifications\FormSubmissionConfirmationNotification;
-use Celios\Core\Notifications\NewFormSubmissionNotification;
+use Celios\Core\Services\Forms\FormSubmissionService;
+use Celios\Core\Services\Security\CaptchaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 class FormController extends Controller
 {
+    public function __construct(
+        protected FormSubmissionService $submissionService
+    ) {}
+
     /**
      * Get active form schema and field definitions by slug or ID.
      */
@@ -64,7 +66,7 @@ class FormController extends Controller
         }
 
         // 2.1 Bot & Spam Captcha Verification (Turnstile / reCAPTCHA)
-        $captchaService = app(\Celios\Core\Services\Security\CaptchaService::class);
+        $captchaService = app(CaptchaService::class);
         if ($captchaService->isEnabled()) {
             $token = $request->input('cf-turnstile-response')
                 ?: $request->input('g-recaptcha-response')
@@ -79,80 +81,8 @@ class FormController extends Controller
             }
         }
 
-        // 3. Build Dynamic Validation Rules
-        $fields = $form->fields ?? [];
-        $rules = [];
-        $customAttributes = [];
-
-        foreach ($fields as $field) {
-            $key = $field['key'] ?? null;
-            if (! $key) {
-                continue;
-            }
-
-            $type = $field['type'] ?? 'text';
-            $isRequired = ! empty($field['required']);
-            $fieldRules = [$isRequired ? 'required' : 'nullable'];
-
-            $label = $key;
-            if (isset($field['label'])) {
-                $label = is_array($field['label'])
-                    ? ($field['label'][$currentLocale] ?? $field['label']['sr'] ?? $field['label']['en'] ?? $key)
-                    : (string) $field['label'];
-            }
-            $customAttributes[$key] = $label;
-
-            switch ($type) {
-                case 'email':
-                    $fieldRules[] = 'email';
-                    break;
-                case 'tel':
-                    $fieldRules[] = 'string';
-                    $fieldRules[] = 'max:50';
-                    break;
-                case 'number':
-                    $fieldRules[] = 'numeric';
-                    break;
-                case 'date':
-                    $fieldRules[] = 'date';
-                    break;
-                case 'checkbox':
-                    $fieldRules[] = is_array($request->input($key)) ? 'array' : 'nullable';
-                    break;
-                case 'file':
-                    $fieldRules[] = 'file';
-                    $fieldRules[] = 'max:20480';
-                    if (! empty($field['allowed_types'])) {
-                        $extensions = array_filter(array_map('trim', explode(',', str_replace('.', '', $field['allowed_types']))));
-                        if (! empty($extensions)) {
-                            $fieldRules[] = 'mimes:'.implode(',', $extensions);
-                        }
-                    } else {
-                        $fieldRules[] = 'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,jpg,jpeg,png,webp,zip';
-                    }
-                    $fieldRules[] = function ($attribute, $value, $fail) {
-                        if ($value instanceof \Illuminate\Http\UploadedFile) {
-                            $ext = strtolower($value->getClientOriginalExtension());
-                            $dangerous = ['php', 'phtml', 'phar', 'exe', 'bat', 'sh', 'svg', 'html', 'htm', 'js', 'cmd', 'cgi', 'pl', 'py'];
-                            if (in_array($ext, $dangerous, true)) {
-                                $fail("Files with extension [{$ext}] are forbidden for security reasons.");
-                            }
-                        }
-                    };
-                    break;
-                case 'textarea':
-                case 'text':
-                case 'select':
-                case 'radio':
-                default:
-                    $fieldRules[] = 'string';
-                    break;
-            }
-
-            $rules[$key] = $fieldRules;
-        }
-
-        $validator = Validator::make($request->all(), $rules, [], $customAttributes);
+        // 3. Validate Dynamic Fields
+        $validator = $this->submissionService->makeValidator($form, $request, $currentLocale);
 
         if ($validator->fails()) {
             return response()->json([
@@ -162,81 +92,15 @@ class FormController extends Controller
             ], 422);
         }
 
-        // 4. Process Uploaded Files in Private Submissions Disk
-        $uploadedFiles = [];
-        $processedData = $request->except(['_token', '_hp_name', '_hp_time']);
-        $scanner = app(\Celios\Core\Services\Security\FileScannerInterface::class);
+        // 4. Quarantine Files, Store Submission & Dispatch Notifications
+        $result = $this->submissionService->storeSubmission($form, $request, 'API');
 
-        foreach ($fields as $field) {
-            $key = $field['key'] ?? null;
-            if ($key && ($field['type'] ?? '') === 'file' && $request->hasFile($key)) {
-                $file = $request->file($key);
-                if ($file && $file->isValid()) {
-                    try {
-                        $scanner->scan($file);
-                    } catch (\Celios\Core\Exceptions\MalwareDetectedException $e) {
-                        \Illuminate\Support\Facades\Log::alert('[SECURITY_AUDIT] Malware blocked in API form submission', [
-                            'field' => $key,
-                            'filename' => $file->getClientOriginalName(),
-                            'virus' => $e->getVirusName() ?: $e->getMessage(),
-                            'ip' => $request->ip(),
-                        ]);
-
-                        return response()->json([
-                            'success' => false,
-                            'message' => 'The uploaded file failed security scanning (malware detected).',
-                            'errors' => [$key => ['The uploaded file failed security scanning (malware detected).']],
-                        ], 422);
-                    }
-
-                    $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
-                    $storedName = \Illuminate\Support\Str::uuid().'.'.$ext;
-                    $path = $file->storeAs('submissions/'.date('Y/m'), $storedName, 'submissions');
-                    $uploadedFiles[$key] = [
-                        'field' => $key,
-                        'original_name' => $file->getClientOriginalName(),
-                        'path' => $path,
-                        'size' => $file->getSize(),
-                        'mime_type' => $file->getMimeType(),
-                        'disk' => 'submissions',
-                    ];
-                    $processedData[$key] = $file->getClientOriginalName();
-                }
-            }
-        }
-
-        // 5. Store Submission
-        $submission = FormSubmission::create([
-            'form_id' => $form->id,
-            'data' => $processedData,
-            'files' => $uploadedFiles,
-            'ip_address' => $request->ip(),
-            'user_agent' => substr((string) $request->userAgent(), 0, 500),
-            'is_read' => false,
-        ]);
-
-        // 6. Notifications
-        try {
-            $recipients = $form->recipient_emails ?? [];
-            if (! empty($recipients)) {
-                Notification::route('mail', $recipients)
-                    ->notify(new NewFormSubmissionNotification($submission));
-            }
-
-            $senderEmail = null;
-            foreach ($fields as $field) {
-                if (($field['type'] ?? '') === 'email' && ! empty($processedData[$field['key']])) {
-                    $senderEmail = $processedData[$field['key']];
-                    break;
-                }
-            }
-
-            if ($senderEmail && $form->send_confirmation_email) {
-                Notification::route('mail', $senderEmail)
-                    ->notify(new FormSubmissionConfirmationNotification($submission));
-            }
-        } catch (\Throwable $e) {
-            report($e);
+        if ($result['malware_field'] !== null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The uploaded file failed security scanning (malware detected).',
+                'errors' => [$result['malware_field'] => ['The uploaded file failed security scanning (malware detected).']],
+            ], 422);
         }
 
         $confirmationMessage = $form->getTranslation('success_message', $currentLocale, false) ?: 'Thank you for your submission.';
@@ -244,7 +108,7 @@ class FormController extends Controller
         return response()->json([
             'success' => true,
             'message' => $confirmationMessage,
-            'submission_id' => $submission->id,
+            'submission_id' => $result['submission']->id,
         ], 201);
     }
 
@@ -253,6 +117,8 @@ class FormController extends Controller
      */
     public function index(): AnonymousResourceCollection
     {
+        $this->authorize('viewAny', Form::class);
+
         $forms = Form::query()
             ->withCount('submissions')
             ->latest('id')
@@ -262,10 +128,22 @@ class FormController extends Controller
     }
 
     /**
+     * Show any form including inactive (Admin).
+     */
+    public function adminShow(Form $form): FormResource
+    {
+        $this->authorize('view', $form);
+
+        return new FormResource($form->loadCount('submissions'));
+    }
+
+    /**
      * Create a new dynamic form (Admin).
      */
     public function store(Request $request): FormResource
     {
+        $this->authorize('create', Form::class);
+
         $validated = $request->validate([
             'title' => ['required', 'array'],
             'slug' => ['required', 'string', 'max:255', 'unique:forms,slug'],
@@ -290,6 +168,8 @@ class FormController extends Controller
      */
     public function update(Request $request, Form $form): FormResource
     {
+        $this->authorize('update', $form);
+
         $validated = $request->validate([
             'title' => ['sometimes', 'required', 'array'],
             'slug' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('forms', 'slug')->ignore($form->id)],
@@ -314,6 +194,8 @@ class FormController extends Controller
      */
     public function destroy(Form $form): JsonResponse
     {
+        $this->authorize('delete', $form);
+
         $form->delete();
 
         return response()->json([
@@ -326,6 +208,9 @@ class FormController extends Controller
      */
     public function submissions(Request $request, Form $form): AnonymousResourceCollection
     {
+        $this->authorize('viewAny', FormSubmission::class);
+        abort_unless($form->canUserViewSubmissions($request->user()), 403);
+
         $perPage = min(max($request->integer('per_page', 15), 1), 50);
 
         $submissions = $form->submissions()
@@ -338,8 +223,11 @@ class FormController extends Controller
     /**
      * Mark a form submission as read/unread (Admin).
      */
-    public function markSubmissionRead(Request $request, FormSubmission $submission): FormSubmissionResource
+    public function markSubmissionRead(Request $request, Form $form, FormSubmission $submission): FormSubmissionResource
     {
+        $this->authorize('update', $submission);
+        abort_unless($submission->form_id === $form->id, 404);
+
         $submission->update([
             'is_read' => $request->boolean('is_read', true),
         ]);
@@ -350,8 +238,11 @@ class FormController extends Controller
     /**
      * Delete a form submission (Admin).
      */
-    public function destroySubmission(FormSubmission $submission): JsonResponse
+    public function destroySubmission(Form $form, FormSubmission $submission): JsonResponse
     {
+        $this->authorize('delete', $submission);
+        abort_unless($submission->form_id === $form->id, 404);
+
         $submission->delete();
 
         return response()->json([

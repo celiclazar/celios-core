@@ -4,6 +4,7 @@ namespace Celios\Core\Filament\Pages;
 
 use Carbon\Carbon;
 use Celios\Core\Filament\Traits\HasModuleToggle;
+use Celios\Core\Jobs\RunSystemBackupJob;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -12,9 +13,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class BackupManager extends Page implements HasTable
 {
@@ -50,7 +49,6 @@ class BackupManager extends Page implements HasTable
         $allZipFiles = [];
 
         try {
-            // 1. Try $backupName directory
             if ($disk->exists($backupName)) {
                 $files = $disk->allFiles($backupName);
                 foreach ($files as $file) {
@@ -63,7 +61,6 @@ class BackupManager extends Page implements HasTable
                 }
             }
 
-            // 2. Also check all files on disk
             $rootFiles = $disk->allFiles();
             foreach ($rootFiles as $file) {
                 if (str_ends_with(strtolower($file), '.zip')) {
@@ -74,7 +71,6 @@ class BackupManager extends Page implements HasTable
                 }
             }
 
-            // 3. Check storage/app/Laravel or storage/app directly
             $directDirs = [
                 storage_path('app/'.$backupName),
                 storage_path('app/private/'.$backupName),
@@ -97,8 +93,8 @@ class BackupManager extends Page implements HasTable
                     }
                 }
             }
-        } catch (\Throwable $e) {
-            // gracefully catch any filesystem read issues
+        } catch (\Throwable) {
+            // Gracefully catch filesystem read issues
         }
 
         $this->backups = collect($allZipFiles)
@@ -139,7 +135,7 @@ class BackupManager extends Page implements HasTable
         $totalSizeFormatted = $totalMb >= 1 ? $totalMb.' MB' : round($totalBytes / 1024, 1).' KB';
 
         $firstBackup = ! empty($this->backups) ? reset($this->backups) : null;
-        $latestBackup = $firstBackup ? ($firstBackup['time_ago'] ?? $firstBackup['date']) : 'Nema kopija';
+        $latestBackup = $firstBackup ? ($firstBackup['time_ago'] ?? $firstBackup['date']) : __('backups.no_backups');
 
         return [
             'total_count' => $totalBackups,
@@ -153,60 +149,49 @@ class BackupManager extends Page implements HasTable
     {
         return [
             Action::make('runDbBackup')
-                ->label('Backup Baze (Brzi)')
+                ->label(__('backups.run_db_backup'))
                 ->icon('heroicon-o-circle-stack')
                 ->color('success')
                 ->requiresConfirmation()
-                ->modalHeading('Pokretanje sigurnosne kopije baze podataka')
-                ->modalDescription('Ova radnja kreira SQL dump baze podataka i pakuje ga u zip arhivu.')
-                ->modalSubmitActionLabel('Pokreni backup baze')
+                ->modalHeading(__('backups.run_db_backup_heading'))
+                ->modalDescription(__('backups.run_db_backup_description'))
+                ->modalSubmitActionLabel(__('backups.run_db_backup_submit'))
                 ->action(fn () => $this->executeBackup(onlyDb: true)),
 
             Action::make('runFullBackup')
-                ->label('Kompletan Backup (Fajlovi + Baza)')
+                ->label(__('backups.run_full_backup'))
                 ->icon('heroicon-o-archive-box')
                 ->color('primary')
                 ->requiresConfirmation()
-                ->modalHeading('Pokretanje kompletne sigurnosne kopije')
-                ->modalDescription('Ova radnja arhivira celu bazu podataka i sve fajlove aplikacije. Može potrajati par trenutaka.')
-                ->modalSubmitActionLabel('Pokreni kompletan backup')
+                ->modalHeading(__('backups.run_full_backup_heading'))
+                ->modalDescription(__('backups.run_full_backup_description'))
+                ->modalSubmitActionLabel(__('backups.run_full_backup_submit'))
                 ->action(fn () => $this->executeBackup(onlyDb: false)),
         ];
     }
 
     public function executeBackup(bool $onlyDb = true): void
     {
+        abort_unless(static::canAccess(), 403);
+
         try {
-            $params = [
-                '--disable-notifications' => true,
-            ];
-
-            if ($onlyDb) {
-                $params['--only-db'] = true;
-            }
-
-            $exitCode = Artisan::call('backup:run', $params);
+            RunSystemBackupJob::dispatch($onlyDb, auth()->id());
 
             $this->loadBackups();
             $this->dispatch('$refresh');
 
-            if ($exitCode === 0) {
-                Notification::make()
-                    ->title($onlyDb ? 'Backup baze je uspešno kreiran!' : 'Kompletan backup je uspešno kreiran!')
-                    ->success()
-                    ->send();
-            } else {
-                $output = Artisan::output();
-                Notification::make()
-                    ->title('Backup nije uspeo')
-                    ->body(Str::limit($output ?: 'Došlo je do greške prilikom kreiranja sigurnosne kopije.', 300))
-                    ->danger()
-                    ->persistent()
-                    ->send();
-            }
+            $isSyncQueue = config('queue.default') === 'sync';
+
+            Notification::make()
+                ->title($isSyncQueue
+                    ? ($onlyDb ? __('backups.db_backup_created') : __('backups.full_backup_created'))
+                    : __('backups.backup_queued_title'))
+                ->body($isSyncQueue ? null : __('backups.backup_queued_body'))
+                ->success()
+                ->send();
         } catch (\Throwable $e) {
             Notification::make()
-                ->title('Greška pri kreiranju backup-a')
+                ->title(__('backups.backup_error_title'))
                 ->body($e->getMessage())
                 ->danger()
                 ->persistent()
@@ -220,26 +205,26 @@ class BackupManager extends Page implements HasTable
             ->records(fn (): Collection => collect($this->backups))
             ->columns([
                 TextColumn::make('name')
-                    ->label('Naziv Arhive')
+                    ->label(__('backups.col_archive_name'))
                     ->icon('heroicon-o-archive-box')
                     ->description(fn (array $record) => $record['time_ago'] ?? null)
                     ->searchable(),
 
                 TextColumn::make('size')
-                    ->label('Veličina')
+                    ->label(__('backups.col_size'))
                     ->badge()
                     ->color('gray'),
 
                 TextColumn::make('date')
-                    ->label('Datum i Vreme')
+                    ->label(__('backups.col_date_time'))
                     ->icon('heroicon-o-calendar'),
             ])
-            ->emptyStateHeading('Nema pronađenih rezervnih kopija')
-            ->emptyStateDescription('Trenutno u sistemu ne postoji nijedna kreirana sigurnosna kopija. Kliknite na dugme ispod da kreirate prvi backup baze podataka.')
+            ->emptyStateHeading(__('backups.empty_heading'))
+            ->emptyStateDescription(__('backups.empty_description'))
             ->emptyStateIcon('heroicon-o-cloud-arrow-up')
             ->emptyStateActions([
                 Action::make('emptyStateRunBackup')
-                    ->label('Kreiraj prvi backup baze')
+                    ->label(__('backups.empty_action'))
                     ->icon('heroicon-o-circle-stack')
                     ->color('success')
                     ->requiresConfirmation()
@@ -247,10 +232,12 @@ class BackupManager extends Page implements HasTable
             ])
             ->recordActions([
                 Action::make('download')
-                    ->label('Preuzmi')
+                    ->label(__('backups.download'))
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('primary')
                     ->action(function (array $record) {
+                        abort_unless(static::canAccess(), 403);
+
                         $diskName = config('backup.backup.destination.disks')[0] ?? 'local';
                         $disk = Storage::disk($diskName);
 
@@ -263,20 +250,22 @@ class BackupManager extends Page implements HasTable
                         }
 
                         Notification::make()
-                            ->title('Fajl nije pronađen')
-                            ->body('Rezervna kopija više ne postoji na serveru.')
+                            ->title(__('backups.file_not_found'))
+                            ->body(__('backups.file_not_found_body'))
                             ->danger()
                             ->send();
                     }),
 
                 Action::make('delete')
-                    ->label('Obriši')
+                    ->label(__('backups.delete'))
                     ->icon('heroicon-o-trash')
                     ->color('danger')
                     ->requiresConfirmation()
-                    ->modalHeading('Brisanje sigurnosne kopije')
-                    ->modalDescription('Da li ste sigurni da želite trajno da obrišete ovu rezervnu kopiju?')
+                    ->modalHeading(__('backups.delete_heading'))
+                    ->modalDescription(__('backups.delete_description'))
                     ->action(function (array $record) {
+                        abort_unless(static::canAccess(), 403);
+
                         $diskName = config('backup.backup.destination.disks')[0] ?? 'local';
                         $disk = Storage::disk($diskName);
 
@@ -292,7 +281,7 @@ class BackupManager extends Page implements HasTable
                         $this->dispatch('$refresh');
 
                         Notification::make()
-                            ->title('Rezervna kopija je obrisana.')
+                            ->title(__('backups.backup_deleted'))
                             ->success()
                             ->send();
                     }),

@@ -7,29 +7,24 @@
             ?? $default;
     };
 
-    $badgeText = $get('badge_text', 'Celios CMS • Laravel 11 + Filament v3');
-    $badgeVersion = $get('badge_version', 'v3.4.2 Production Ready');
-    $badgeBuild = $get('badge_build', 'build#8914-release');
+    $badgeText = $get('badge_text', '');
+    $badgeVersion = $get('badge_version', '');
+    $badgeBuild = $get('badge_build', '');
 
-    $heading = $get('heading', 'Modularni CMS kreiran za developere i dizajnere koji cene');
-    $highlighted = $get('highlighted_text', 'brzinu, estetiku i kontrolu.');
-    $subtitle = $get('subtitle', 'Potpuna sloboda u kreiranju modernih portfolio sajtova, digitalnih arhiva i višejezičnih publikacija bez sporih pluginova. Izgrađen na temeljima Laravel i Filament v3 ekosistema.');
+    $heading = $get('heading', '');
+    $highlighted = $get('highlighted_text', '');
+    $subtitle = $get('subtitle', '');
 
-    $primaryText = $get('button_primary_text', 'Pokreni Test Mode (Admin Demo)');
-    $primaryUrl = $data['button_primary_url'] ?? '#test-mode-banner';
+    $primaryText = $get('button_primary_text', '');
+    $primaryUrl = $data['button_primary_url'] ?? url('/admin');
 
-    $secondaryText = $get('button_secondary_text', 'Pregledaj Mogućnosti');
-    $secondaryUrl = $data['button_secondary_url'] ?? '#mogucnosti';
+    $secondaryText = $get('button_secondary_text', '');
+    $secondaryUrl = $data['button_secondary_url'] ?? '#';
 
-    $tertiaryText = $get('button_tertiary_text', 'Pogledaj Portfolio');
-    $tertiaryUrl = $data['button_tertiary_url'] ?? '#portfolio';
+    $tertiaryText = $get('button_tertiary_text', '');
+    $tertiaryUrl = $data['button_tertiary_url'] ?? '#';
 
-    $metrics = $data['metrics'] ?? [
-        ['label' => 'Benchmark TTFB', 'value' => '32ms', 'badge' => '99.8th perc', 'note' => 'Laravel Octane + Redis keš'],
-        ['label' => 'Lokalizacija', 'value' => '100% Native', 'badge' => 'SR / EN', 'note' => 'Nulta latencija u ruting-u'],
-        ['label' => 'Filament v3', 'value' => '35+ Blokova', 'badge' => 'Reaktivno', 'note' => 'Livewire 3 + Alpine.js'],
-        ['label' => 'Core Web Vitals', 'value' => '100 / 100', 'badge' => 'Green', 'note' => 'SEO & Pristupačnost spremni'],
-    ];
+    $metrics = is_array($data['metrics'] ?? null) ? $data['metrics'] : [];
 @endphp
 
 <!-- Ambient Subtle Glowing Orbs -->
@@ -79,11 +74,10 @@
             <!-- Hero Action CTAs -->
             <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-3 sm:gap-space-3 pt-space-2 w-full sm:w-auto">
                 @if($primaryText)
-                    <button class="w-full sm:w-auto inline-flex items-center justify-center gap-space-2 px-space-6 py-3.5 rounded-xl bg-primary text-on-primary font-label-md text-label-md font-semibold hover:bg-primary-container shadow-md hover:shadow-lg transition-all active:scale-[0.98] cursor-pointer" onclick="openDemoModal()">
+                    <a href="{{ $primaryUrl }}" class="w-full sm:w-auto inline-flex items-center justify-center gap-space-2 px-space-6 py-3.5 rounded-xl bg-primary text-on-primary font-label-md text-label-md font-semibold hover:bg-primary-container shadow-md hover:shadow-lg transition-all active:scale-[0.98]">
                         <span class="material-symbols-outlined text-xl text-on-primary">admin_panel_settings</span>
                         <span>{{ $primaryText }}</span>
-                        <span class="ml-1 px-2 py-0.5 rounded text-[11px] bg-white/20 font-bold uppercase tracking-wider">Live</span>
-                    </button>
+                    </a>
                 @endif
                 @if($secondaryText)
                     <a class="w-full sm:w-auto inline-flex items-center justify-center gap-space-2 px-space-5 py-3.5 rounded-xl bg-surface-container-lowest border border-surface-container-high text-on-surface font-label-md text-label-md font-semibold hover:bg-surface-container-low shadow-sm transition-all" href="{{ $secondaryUrl }}">

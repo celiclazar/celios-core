@@ -4,6 +4,7 @@ namespace Celios\Core\Filament\Resources\Pages\Pages;
 
 use Celios\Core\Filament\Resources\Pages\PageResource;
 use Celios\Core\Models\Page;
+use Celios\Core\Services\ModuleManager;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\TextInput;
@@ -42,10 +43,10 @@ class EditPage extends EditRecord
                 ->color('primary')
                 ->visible(fn () => Route::has('admin.visual_builder.edit') && (
                     (auth()->user() && (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('super-admin')))
-                    || \Celios\Core\Services\ModuleManager::isEnabled('visual_builder')
+                    || ModuleManager::isEnabled('visual_builder')
                 ))
                 ->url(fn () => Route::has('admin.visual_builder.edit')
-                    ? route('admin.visual_builder.edit', ['page' => $this->getRecord()->id])
+                    ? route('admin.visual_builder.edit', ['page' => $this->getRecord()->getKey()])
                     : null),
 
             Action::make('publish')
@@ -97,6 +98,7 @@ class EditPage extends EditRecord
                 ->color('gray')
                 ->openUrlInNewTab()
                 ->url(function () {
+                    /** @var Page $record */
                     $record = $this->getRecord();
                     $locale = app()->getLocale();
                     $slug = $record->getTranslation('slug', $locale);
@@ -106,7 +108,12 @@ class EditPage extends EditRecord
 
             DeleteAction::make()
                 ->label(fn () => __('actions.delete'))
-                ->hidden(fn () => $this->getRecord()->isSystem()),
+                ->hidden(function (): bool {
+                    /** @var Page $record */
+                    $record = $this->getRecord();
+
+                    return $record->isSystem();
+                }),
         ];
     }
 }

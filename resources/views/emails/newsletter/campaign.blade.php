@@ -1,7 +1,7 @@
 @extends('emails.newsletter.layout')
 
 @section('content')
-    {!! $contentHtml !!}
+    {!! sanitize_html($contentHtml, allowSafeInlineStyles: true) !!}
 @endsection
 
 @section('footer_links')

@@ -2,10 +2,10 @@
 
 namespace Celios\Core\Services\Newsletter;
 
-use Illuminate\Mail\Mailer;
+use Celios\Core\Support\SecretValue;
+use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Mail;
-use Symfony\Component\Mime\Email;
 
 class NewsletterMailerService
 {
@@ -20,7 +20,7 @@ class NewsletterMailerService
             $host = setting('newsletter_smtp_host', '127.0.0.1');
             $port = (int) setting('newsletter_smtp_port', 587);
             $username = setting('newsletter_smtp_username');
-            $password = setting('newsletter_smtp_password');
+            $password = SecretValue::decrypt((string) setting('newsletter_smtp_password', ''));
             $encryption = setting('newsletter_smtp_encryption', 'tls');
             $scheme = ($encryption === 'ssl' || $port === 465) ? 'smtps' : null;
 

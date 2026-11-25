@@ -102,7 +102,7 @@
                     <span>{{ __('errors.action_home') }}</span>
                 </a>
 
-                <button onclick="window.history.length > 1 ? window.history.back() : window.location.href='{{ url('/' . $locale) }}'" 
+                <button data-error-back data-fallback-url="{{ url('/' . $locale) }}"
                         type="button" 
                         class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest transition cursor-pointer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
@@ -126,5 +126,18 @@
             &copy; {{ date('Y') }} {{ $siteName }}. {{ __('errors.all_rights_reserved') }}
         </div>
     </footer>
+
+    <script @nonce>
+        document.querySelectorAll('[data-error-back]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const fallback = btn.getAttribute('data-fallback-url') || '/';
+                if (window.history.length > 1) {
+                    window.history.back();
+                } else {
+                    window.location.href = fallback;
+                }
+            });
+        });
+    </script>
 </body>
 </html>

@@ -13,6 +13,7 @@ use Celios\Core\Models\Document;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class DocumentResource extends Resource
 {
@@ -65,7 +66,7 @@ class DocumentResource extends Resource
         return __('sidebar.document_single');
     }
 
-    public static function getRecordTitle(?\Illuminate\Database\Eloquent\Model $record): ?string
+    public static function getRecordTitle(?Model $record): ?string
     {
         return $record instanceof Document ? $record->displayTitle() : null;
     }

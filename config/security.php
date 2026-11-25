@@ -56,5 +56,48 @@ return [
     'csp' => [
         'enabled' => (bool) env('SECURITY_CSP_ENABLED', true),
         'enable_nonce' => (bool) env('SECURITY_CSP_NONCE_ENABLED', true),
+        'script_sources' => [
+            'https://cdn.jsdelivr.net',
+            'https://challenges.cloudflare.com',
+            'https://www.google.com',
+            'https://www.gstatic.com',
+        ],
+        'style_sources' => [
+            'https://fonts.googleapis.com',
+            'https://cdn.jsdelivr.net',
+        ],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Theme ZIP Upload Hardening
+    |--------------------------------------------------------------------------
+    |
+    | For maximum security, Blade themes should be deployed via Composer/Git.
+    | Set SECURITY_THEMES_ALLOW_BLADE_UPLOADS=true only if trusted Super Admins
+    | must upload Blade view templates via ZIP archives.
+    |
+    */
+    'themes' => [
+        'allow_blade_uploads' => (bool) env('SECURITY_THEMES_ALLOW_BLADE_UPLOADS', false),
+        'max_files' => (int) env('SECURITY_THEMES_MAX_FILES', 200),
+        'max_file_size_bytes' => (int) env('SECURITY_THEMES_MAX_FILE_SIZE', 5 * 1024 * 1024),
+        'max_total_size_bytes' => (int) env('SECURITY_THEMES_MAX_TOTAL_SIZE', 25 * 1024 * 1024),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Public API Authentication Controls
+    |--------------------------------------------------------------------------
+    */
+    'api' => [
+        'allow_registration' => (bool) env('SECURITY_API_ALLOW_REGISTRATION', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Additional Public Setting Keys for GET /api/v1/settings
+    |--------------------------------------------------------------------------
+    */
+    'public_setting_keys' => [],
 ];

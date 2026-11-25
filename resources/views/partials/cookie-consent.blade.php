@@ -328,7 +328,20 @@
 
     </div>
 
-    <script>
+    <script @nonce>
+        const celiosCspNonce = document.currentScript ? (document.currentScript.nonce || document.currentScript.getAttribute('nonce') || '') : '';
+
+        document.addEventListener('click', (event) => {
+            const trigger = event.target.closest('[data-open-cookie-preferences]');
+            if (!trigger) return;
+            event.preventDefault();
+            if (window.CeliosConsent) {
+                window.CeliosConsent.openModal();
+            } else {
+                window.dispatchEvent(new CustomEvent('celios:open-cookie-preferences'));
+            }
+        });
+
         function celiosCookieConsent(config) {
             return {
                 showBanner: false,
@@ -475,6 +488,9 @@
                         if (node.nodeType === 1 && node.tagName.toLowerCase() === 'script') {
                             const newScript = document.createElement('script');
                             Array.from(node.attributes).forEach(attr => newScript.setAttribute(attr.name, attr.value));
+                            if (celiosCspNonce && !newScript.nonce) {
+                                newScript.nonce = celiosCspNonce;
+                            }
                             newScript.textContent = node.textContent;
                             document.head.appendChild(newScript);
                         } else if (node.nodeType === 1) {
@@ -493,6 +509,9 @@
                                     newScript.setAttribute(attr.name, attr.value);
                                 }
                             });
+                            if (celiosCspNonce && !newScript.nonce) {
+                                newScript.nonce = celiosCspNonce;
+                            }
                             newScript.type = 'text/javascript';
                             newScript.textContent = script.textContent;
                             script.parentNode.replaceChild(newScript, script);

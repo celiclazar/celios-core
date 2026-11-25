@@ -4,6 +4,7 @@ namespace Celios\Core\Models;
 
 use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Traits\HasLocalizedDisplay;
+use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,7 +12,7 @@ use Spatie\Translatable\HasTranslations;
 
 class Category extends Model
 {
-    use HasLocalizedDisplay, HasTranslations;
+    use HasLocalizedDisplay, HasTranslations, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'parent_id',
@@ -44,16 +45,25 @@ class Category extends Model
         });
     }
 
+    /**
+     * @return BelongsTo<Category, $this>
+     */
     public function parent(): BelongsTo
     {
         return $this->belongsTo(Category::class, 'parent_id');
     }
 
+    /**
+     * @return HasMany<Category, $this>
+     */
     public function children(): HasMany
     {
         return $this->hasMany(Category::class, 'parent_id')->orderBy('order');
     }
 
+    /**
+     * @return HasMany<Post, $this>
+     */
     public function posts(): HasMany
     {
         return $this->hasMany(Post::class);
@@ -69,15 +79,29 @@ class Category extends Model
         return $query->whereNull('parent_id');
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public static function getRoutePrefixes(): array
+    {
+        $configured = config('locales.category_prefixes');
+        if (is_array($configured) && ! empty($configured)) {
+            return $configured;
+        }
+
+        return [
+            'sr' => 'kategorije',
+            'it' => 'categorie',
+            'en' => 'categories',
+        ];
+    }
+
     public static function getRoutePrefix(?string $locale = null): string
     {
         $locale = $locale ?? app()->getLocale();
+        $prefixes = static::getRoutePrefixes();
 
-        return match ($locale) {
-            'sr' => 'kategorije',
-            'it' => 'categorie',
-            default => 'categories',
-        };
+        return $prefixes[$locale] ?? 'categories';
     }
 
     public function getNestedSlug(?string $locale = null): string

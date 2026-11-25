@@ -27,6 +27,9 @@ class FormSubmission extends Model
         'is_read' => 'boolean',
     ];
 
+    /**
+     * @return BelongsTo<Form, $this>
+     */
     public function form(): BelongsTo
     {
         return $this->belongsTo(Form::class);

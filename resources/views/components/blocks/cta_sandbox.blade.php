@@ -7,12 +7,12 @@
             ?? $default;
     };
 
-    $pill = $get('status_pill', 'Trenutno Aktivan: Celios Sandbox Environment');
-    $heading = $get('heading', 'Isprobajte Celios Admin u testnom režimu');
-    $desc = $get('description', 'Istražite upravljanje sadržajem, višejezičnost i modularne blokove u realnom Filament v3 okruženju. Bez instalacije, bez kreditne kartice.');
-    $btnText = $get('button_text', 'Uđi u Admin Kontrolnu Tablu (Test Demo)');
-    $note1 = $get('footer_note_1', 'Demo nalog unapred popunjen');
-    $note2 = $get('footer_note_2', 'Reset baze svakih 60 minuta');
+    $pill = $get('status_pill', '');
+    $heading = $get('heading', '');
+    $desc = $get('description', '');
+    $btnText = $get('button_text', __('actions.open') ?: 'Open Admin');
+    $note1 = $get('footer_note_1', '');
+    $note2 = $get('footer_note_2', '');
     $adminUrl = $data['admin_url'] ?? url('/admin');
 @endphp
 
@@ -42,10 +42,10 @@
             @endif
 
             <div class="flex flex-col sm:flex-row items-center justify-center gap-space-4 pt-space-2 w-full sm:w-auto">
-                <button class="w-full sm:w-auto inline-flex items-center justify-center gap-space-3 px-6 sm:px-space-8 py-3.5 sm:py-4 rounded-xl bg-surface-container-lowest text-on-surface font-label-md text-label-md font-bold hover:bg-surface hover:shadow-2xl transition-all shadow-lg active:scale-95 group text-center" onclick="openDemoModal()">
+                <a href="{{ $adminUrl }}" class="w-full sm:w-auto inline-flex items-center justify-center gap-space-3 px-6 sm:px-space-8 py-3.5 sm:py-4 rounded-xl bg-surface-container-lowest text-on-surface font-label-md text-label-md font-bold hover:bg-surface hover:shadow-2xl transition-all shadow-lg active:scale-95 group text-center">
                     <span class="material-symbols-outlined text-primary text-xl sm:text-2xl group-hover:rotate-12 transition-transform">dashboard_customize</span>
                     <span>{{ $btnText }}</span>
-                </button>
+                </a>
             </div>
 
             <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-on-primary-container font-label-xs text-label-xs mt-2 text-center">

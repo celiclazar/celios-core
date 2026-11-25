@@ -6,6 +6,7 @@ namespace Celios\Core\Services\Shield;
 
 use BezhanSalleh\FilamentShield\FilamentShield;
 use Celios\Core\Services\ModuleManager;
+use Celios\Core\Services\ModuleRegistry;
 use Illuminate\Support\Collection;
 
 class CeliosShield extends FilamentShield
@@ -50,17 +51,9 @@ class CeliosShield extends FilamentShield
             return ModuleManager::isEnabled($class::MODULE_KEY);
         }
 
-        // Check namespace-based conventions for known modular packages
-        if (str_starts_with($class, 'Modules\\Appointments\\')) {
-            return ModuleManager::isEnabled('appointments');
-        }
-
-        if (str_starts_with($class, 'Modules\\Crm\\')) {
-            return ModuleManager::isEnabled('crm');
-        }
-
-        if (str_starts_with($class, 'Modules\\Payment\\')) {
-            return ModuleManager::isEnabled('payment');
+        // Check dynamically registered module namespaces (via ModuleRegistry)
+        if ($registeredModule = ModuleRegistry::moduleKeyForClass($class)) {
+            return ModuleManager::isEnabled($registeredModule);
         }
 
         if (str_starts_with($class, 'Celios\\Core\\Filament\\Widgets\\Queue\\')) {

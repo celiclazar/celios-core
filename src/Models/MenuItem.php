@@ -35,16 +35,25 @@ class MenuItem extends Model
         'title',
     ];
 
+    /**
+     * @return BelongsTo<Menu, $this>
+     */
     public function menu(): BelongsTo
     {
         return $this->belongsTo(Menu::class);
     }
 
+    /**
+     * @return BelongsTo<MenuItem, $this>
+     */
     public function parent(): BelongsTo
     {
         return $this->belongsTo(MenuItem::class, 'parent_id');
     }
 
+    /**
+     * @return HasMany<MenuItem, $this>
+     */
     public function children(): HasMany
     {
         return $this->hasMany(MenuItem::class, 'parent_id')->orderBy('order');
@@ -75,13 +84,17 @@ class MenuItem extends Model
                 return $this->linkable->getUrl($locale);
             }
 
-            $slug = $this->linkable->getTranslation('slug', $locale, false);
-            if (blank($slug)) {
-                $defaultLocale = config('locales.default', 'sr');
-                $slug = $this->linkable->getTranslation('slug', $defaultLocale, false);
+            if (method_exists($this->linkable, 'getTranslation')) {
+                $slug = $this->linkable->getTranslation('slug', $locale, false);
+                if (blank($slug)) {
+                    $defaultLocale = config('locales.default', 'sr');
+                    $slug = $this->linkable->getTranslation('slug', $defaultLocale, false);
+                }
+
+                return filled($slug) ? url("/{$locale}/".ltrim($slug, '/')) : url("/{$locale}");
             }
 
-            return filled($slug) ? url("/{$locale}/".ltrim($slug, '/')) : url("/{$locale}");
+            return url("/{$locale}");
         }
 
         // Ako nije izabrana stranica, vraća formatirani custom_url

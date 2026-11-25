@@ -7,6 +7,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
 use Laravel\Socialite\Facades\Socialite;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -56,10 +58,20 @@ class SocialAuthController extends Controller
                 return redirect()->intended('/admin');
             }
 
-            return redirect()->intended(route('dashboard', absolute: false));
+            $defaultRedirect = Route::has('dashboard') ? route('dashboard', absolute: false) : '/';
+
+            return redirect()->intended($defaultRedirect);
         } catch (Throwable $e) {
-            return redirect()->route('login')->withErrors([
-                'social' => 'Failed to authenticate with '.ucfirst($provider).': '.$e->getMessage(),
+            Log::warning('Social OAuth authentication failed', [
+                'provider' => $provider,
+                'exception' => $e->getMessage(),
+                'ip' => $request->ip(),
+            ]);
+
+            $loginUrl = Route::has('login') ? route('login') : '/admin/login';
+
+            return redirect($loginUrl)->withErrors([
+                'social' => 'Failed to authenticate with '.ucfirst($provider).'. Please try again or sign in with your password.',
             ]);
         }
     }

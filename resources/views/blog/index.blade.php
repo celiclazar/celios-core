@@ -9,20 +9,16 @@
 
     <link rel="canonical" href="{{ $currentCategory ? $currentCategory->getUrl($locale) : url("/{$locale}/blog") }}" />
 
-    @foreach(['sr', 'en', 'it'] as $lang)
+    @foreach(active_locale_codes() as $lang)
         @if($currentCategory)
             <link rel="alternate" hreflang="{{ $lang }}" href="{{ $currentCategory->getUrl($lang) }}" />
         @else
             <link rel="alternate" hreflang="{{ $lang }}" href="{{ url("/{$lang}/blog") }}" />
         @endif
     @endforeach
+    <link rel="alternate" hreflang="x-default" href="{{ $currentCategory ? $currentCategory->getUrl(default_locale()) : url('/' . default_locale() . '/blog') }}" />
 
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    @include('partials.frontend-assets')
 </head>
 <body class="bg-surface font-body-md text-body-md text-on-surface antialiased min-h-screen flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
 

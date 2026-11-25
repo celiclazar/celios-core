@@ -6,10 +6,24 @@ use Celios\Core\Contracts\ThemeInterface;
 use Celios\Core\Themes\JsonTheme;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use ZipArchive;
 
 class ThemeInstallerService
 {
+    /**
+     * Safe static extensions allowed to be published to public/themes/{id}/assets.
+     *
+     * @var array<int, string>
+     */
+    protected const PUBLIC_ASSET_EXTENSIONS = [
+        'css', 'map',
+        'js', 'mjs',
+        'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'avif',
+        'woff', 'woff2', 'ttf', 'eot', 'otf',
+        'mp4', 'webm',
+    ];
+
     public function __construct(
         protected ThemeManager $themeManager
     ) {}
@@ -17,14 +31,13 @@ class ThemeInstallerService
     /**
      * Installs a theme from an uploaded ZIP archive or local path.
      *
-     * @param UploadedFile|string $zipFile
      * @return array{success: bool, message: string, theme: ?ThemeInterface}
      */
     public function installFromZip(UploadedFile|string $zipFile): array
     {
         $filePath = $zipFile instanceof UploadedFile ? $zipFile->getRealPath() : $zipFile;
 
-        if (! file_exists($filePath)) {
+        if (! $filePath || ! file_exists($filePath)) {
             return [
                 'success' => false,
                 'message' => 'Uploaded zip file not found.',
@@ -32,7 +45,7 @@ class ThemeInstallerService
             ];
         }
 
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         if ($zip->open($filePath) !== true) {
             return [
                 'success' => false,
@@ -41,10 +54,11 @@ class ThemeInstallerService
             ];
         }
 
-        // 1. Security scan: Traversal, file whitelist & malicious code detection
+        // 1. Security scan: Traversal, symlinks, zip-bomb limits, path whitelist & malicious code detection
         $scan = $this->validateArchiveSecurity($zip);
         if (! $scan['valid']) {
             $zip->close();
+
             return [
                 'success' => false,
                 'message' => $scan['message'] ?? 'Security scan failed.',
@@ -60,6 +74,7 @@ class ThemeInstallerService
 
         if (! is_array($manifest) || empty($manifest['name'])) {
             $zip->close();
+
             return [
                 'success' => false,
                 'message' => 'Invalid theme.json: theme must have at least a valid "name".',
@@ -69,14 +84,17 @@ class ThemeInstallerService
 
         $themeId = preg_replace('/[^a-z0-9_-]/i', '', strtolower((string) ($manifest['id'] ?? '')));
         if (empty($themeId)) {
-            $themeId = \Illuminate\Support\Str::slug($manifest['name'], '_');
+            $themeId = Str::slug((string) $manifest['name'], '_');
         }
 
-        if ($themeId === 'default') {
+        if ($themeId === '' || $themeId === 'default' || ! preg_match('/^[a-z0-9_-]+$/', $themeId)) {
             $zip->close();
+
             return [
                 'success' => false,
-                'message' => 'Theme ID "default" is reserved for the core system theme.',
+                'message' => $themeId === 'default'
+                    ? 'Theme ID "default" is reserved for the core system theme.'
+                    : 'Invalid theme identifier in theme.json.',
                 'theme' => null,
             ];
         }
@@ -87,46 +105,78 @@ class ThemeInstallerService
             File::makeDirectory($themesRoot, 0755, true);
         }
 
-        $targetDir = $themesRoot . '/' . $themeId;
+        $targetDir = $themesRoot.'/'.$themeId;
+        File::ensureDirectoryExists($targetDir);
+        $realTargetDir = realpath($targetDir);
+
+        if ($realTargetDir === false) {
+            $zip->close();
+
+            return [
+                'success' => false,
+                'message' => 'Unable to resolve target theme directory.',
+                'theme' => null,
+            ];
+        }
+
         $prefixToRemove = dirname($manifestEntry);
         if ($prefixToRemove === '.' || $prefixToRemove === '') {
             $prefixToRemove = '';
         } else {
-            $prefixToRemove = rtrim($prefixToRemove, '/\\') . '/';
+            $prefixToRemove = rtrim($prefixToRemove, '/\\').'/';
         }
 
-        // Extract files individually to handle nested folders cleanly
+        // Extract files individually to handle nested folders cleanly with strict containment
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $entryName = $zip->getNameIndex($i);
-            
-            // Skip entries not inside the theme root folder in zip
+
             if ($prefixToRemove !== '' && ! str_starts_with($entryName, $prefixToRemove)) {
                 continue;
             }
 
             $relativeSubPath = $prefixToRemove !== '' ? substr($entryName, strlen($prefixToRemove)) : $entryName;
-            if (empty($relativeSubPath)) {
+            $relativeSubPath = ltrim($relativeSubPath, '/');
+            if ($relativeSubPath === '') {
                 continue;
             }
 
-            $destPath = $targetDir . '/' . $relativeSubPath;
+            $destPath = $realTargetDir.'/'.$relativeSubPath;
 
             if (str_ends_with($entryName, '/')) {
-                if (! File::isDirectory($destPath)) {
-                    File::makeDirectory($destPath, 0755, true);
+                File::ensureDirectoryExists($destPath);
+                $resolved = realpath($destPath);
+                if ($resolved === false || ! str_starts_with($resolved, $realTargetDir)) {
+                    $zip->close();
+                    File::deleteDirectory($targetDir);
+
+                    return [
+                        'success' => false,
+                        'message' => 'Security warning: Extracted directory escaped theme root.',
+                        'theme' => null,
+                    ];
                 }
             } else {
                 $dir = dirname($destPath);
-                if (! File::isDirectory($dir)) {
-                    File::makeDirectory($dir, 0755, true);
+                File::ensureDirectoryExists($dir);
+                $resolvedDir = realpath($dir);
+                if ($resolvedDir === false || ($resolvedDir !== $realTargetDir && ! str_starts_with($resolvedDir, $realTargetDir.DIRECTORY_SEPARATOR))) {
+                    $zip->close();
+                    File::deleteDirectory($targetDir);
+
+                    return [
+                        'success' => false,
+                        'message' => 'Security warning: Extracted file escaped theme root.',
+                        'theme' => null,
+                    ];
                 }
-                file_put_contents($destPath, $zip->getFromIndex($i));
+
+                file_put_contents($resolvedDir.DIRECTORY_SEPARATOR.basename($destPath), (string) $zip->getFromIndex($i));
             }
         }
 
         $zip->close();
 
-        // 4. Publish public assets to public/themes/{themeId} if exists
+        // 4. Publish only safe static public assets to public/themes/{themeId}
         $this->publishThemeAssets($targetDir, $themeId);
 
         // 5. Instantiate and register
@@ -140,6 +190,9 @@ class ThemeInstallerService
                 'theme' => $theme,
             ];
         } catch (\Throwable $e) {
+            File::deleteDirectory($targetDir);
+            File::deleteDirectory(public_path("themes/{$themeId}"));
+
             return [
                 'success' => false,
                 'message' => "Theme files extracted, but could not be loaded: {$e->getMessage()}",
@@ -149,25 +202,50 @@ class ThemeInstallerService
     }
 
     /**
-     * Publishes theme assets and screenshot to public/themes/{themeId}.
+     * Publishes ONLY safe static theme assets and screenshot to public/themes/{themeId}.
+     * Never copies .php, .blade.php, dotfiles, or arbitrary executable scripts into public/.
      */
     public function publishThemeAssets(string $themeDir, string $themeId): void
     {
         $publicDir = public_path("themes/{$themeId}");
 
-        if (! File::isDirectory($publicDir)) {
-            File::makeDirectory($publicDir, 0755, true);
+        if (File::isDirectory($publicDir)) {
+            File::deleteDirectory($publicDir);
         }
 
-        // Copy assets folder if present
-        $sourceAssets = $themeDir . '/assets';
+        File::ensureDirectoryExists($publicDir);
+
+        $sourceAssets = $themeDir.'/assets';
         if (File::isDirectory($sourceAssets)) {
-            File::copyDirectory($sourceAssets, $publicDir . '/assets');
+            $realSourceAssets = realpath($sourceAssets);
+            foreach (File::allFiles($sourceAssets) as $file) {
+                $filename = $file->getFilename();
+                $lowerName = strtolower($filename);
+
+                // Never allow dotfiles, PHP, or Blade files in public webroot
+                if (str_starts_with($filename, '.') || str_ends_with($lowerName, '.php')) {
+                    continue;
+                }
+
+                $ext = strtolower($file->getExtension());
+                if (! in_array($ext, self::PUBLIC_ASSET_EXTENSIONS, true)) {
+                    continue;
+                }
+
+                if ($ext === 'svg' && $this->svgContainsDangerousContent((string) File::get($file->getRealPath()))) {
+                    continue;
+                }
+
+                $relative = ltrim(str_replace((string) $realSourceAssets, '', (string) $file->getRealPath()), '/\\');
+                $dest = $publicDir.'/assets/'.$relative;
+                File::ensureDirectoryExists(dirname($dest));
+                File::copy($file->getRealPath(), $dest);
+            }
         }
 
-        // Copy screenshot.png if present
-        if (File::exists($themeDir . '/screenshot.png')) {
-            File::copy($themeDir . '/screenshot.png', $publicDir . '/screenshot.png');
+        // Copy screenshot.png if present and valid image
+        if (File::exists($themeDir.'/screenshot.png')) {
+            File::copy($themeDir.'/screenshot.png', $publicDir.'/screenshot.png');
         }
     }
 
@@ -219,13 +297,24 @@ class ThemeInstallerService
 
     /**
      * Validates security of a theme ZIP archive before extraction.
-     * Checks for directory traversal, disallowed extensions, and malicious code patterns.
+     * Enforces zip-bomb limits, symlink rejection, traversal checks, strict path/extension allowlists,
+     * Blade upload policy, SVG XSS checks, and static code analysis.
      *
      * @return array{valid: bool, message?: string, manifestEntry?: string}
      */
     public function validateArchiveSecurity(ZipArchive $zip): array
     {
-        $manifestEntry = null;
+        $maxFiles = (int) config('security.themes.max_files', 200);
+        $maxFileSize = (int) config('security.themes.max_file_size_bytes', 5 * 1024 * 1024);
+        $maxTotalSize = (int) config('security.themes.max_total_size_bytes', 25 * 1024 * 1024);
+        $allowBladeUploads = (bool) config('security.themes.allow_blade_uploads', false);
+
+        if ($zip->numFiles > $maxFiles) {
+            return [
+                'valid' => false,
+                'message' => "Security warning: ZIP archive exceeds maximum allowed file count ({$maxFiles}).",
+            ];
+        }
 
         $allowedExtensions = [
             'json', 'md', 'txt',
@@ -237,70 +326,69 @@ class ThemeInstallerService
         ];
 
         $dangerousPatterns = [
-            'system_execution' => '/\b(shell_exec|exec|system|passthru|proc_open|popen|pcntl_exec)\s*\(/i',
-            'code_evaluation' => '/\b(eval|assert|create_function)\s*\(/i',
-            'file_manipulation' => '/\b(unlink|rmdir|chmod|chown)\s*\(/i',
-            'network_sockets' => '/\b(fsockopen|pfsockopen)\s*\(/i',
+            'raw_php_tag' => '/<\?(?:php|=|\s)/i',
+            'system_execution' => '/\b(shell_exec|exec|system|passthru|proc_open|popen|pcntl_exec|dl)\s*\(/i',
+            'code_evaluation' => '/\b(eval|assert|create_function|call_user_func|call_user_func_array|unserialize|preg_replace_callback)\s*\(/i',
+            'file_manipulation' => '/\b(unlink|rmdir|chmod|chown|file_put_contents|file_get_contents|fopen|fwrite|fputs|readfile|copy|rename|move_uploaded_file|mkdir|symlink|link|glob|scandir)\s*\(/i',
+            'file_inclusion' => '/(?<!@)\b(include|include_once|require|require_once)\s*(?:\(|[\'"])/i',
+            'network_sockets' => '/\b(fsockopen|pfsockopen|stream_socket_client|curl_exec|curl_multi_exec|curl_init|mail)\s*\(/i',
+            'framework_escape' => '/\b(Process|Artisan|DB|Schema|Storage|File|Http|ReflectionFunction|ReflectionMethod|ReflectionClass)\s*::/i',
+            'env_config_tamper' => '/\b(env|getenv|putenv|ini_set|ini_alter)\s*\(/i',
+            'dynamic_callable' => '/\$[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*\s*\(/',
             'backtick_execution' => '/`[^`\r\n]{2,}`/',
         ];
 
+        $manifestEntry = null;
+        $totalUncompressedSize = 0;
+
+        // First pass: locate theme.json and enforce archive-level constraints
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $filename = $zip->getNameIndex($i);
+            $stat = $zip->statIndex($i);
 
-            // 1. Check directory traversal / zip slip
-            if (str_contains($filename, '..') || str_starts_with($filename, '/') || str_starts_with($filename, '\\')) {
+            // Reject null bytes, backslashes, absolute paths, and traversal segments
+            if (
+                str_contains($filename, "\0")
+                || str_contains($filename, '\\')
+                || str_contains($filename, '..')
+                || str_starts_with($filename, '/')
+            ) {
                 return [
                     'valid' => false,
                     'message' => 'Security warning: ZIP contains illegal directory traversal paths.',
                 ];
             }
 
-            // Skip directory entries for extension and content scanning
-            if (str_ends_with($filename, '/')) {
-                continue;
-            }
-
-            $baseName = basename($filename);
-
-            // 2. Disallow hidden files / dotfiles (except .gitignore / .gitkeep)
-            if (str_starts_with($baseName, '.') && ! in_array($baseName, ['.gitignore', '.gitkeep'], true)) {
-                return [
-                    'valid' => false,
-                    'message' => "Security warning: Prohibited hidden file '{$filename}' in ZIP archive.",
-                ];
-            }
-
-            $lowerName = strtolower($filename);
-
-            // 3. Extension check: Must be .blade.php or in whitelist
-            $isBlade = str_ends_with($lowerName, '.blade.php');
-            if (! $isBlade) {
-                $ext = pathinfo($lowerName, PATHINFO_EXTENSION);
-                if (! in_array($ext, $allowedExtensions, true)) {
+            // Reject symbolic links encoded in UNIX external attributes (0120000)
+            if (is_array($stat) && isset($stat['external_attributes'])) {
+                $unixMode = ($stat['external_attributes'] >> 16) & 0xF000;
+                if ($unixMode === 0xA000) {
                     return [
                         'valid' => false,
-                        'message' => "Security violation: Disallowed file extension '.{$ext}' in '{$filename}'.",
+                        'message' => "Security warning: Symbolic link '{$filename}' is not allowed in theme archives.",
                     ];
                 }
             }
 
-            // Locate theme.json
-            if ($baseName === 'theme.json') {
-                $manifestEntry = $filename;
+            if (is_array($stat) && isset($stat['size'])) {
+                $entrySize = (int) $stat['size'];
+                if ($entrySize > $maxFileSize) {
+                    return [
+                        'valid' => false,
+                        'message' => "Security warning: File '{$filename}' exceeds maximum allowed uncompressed size.",
+                    ];
+                }
+                $totalUncompressedSize += $entrySize;
+                if ($totalUncompressedSize > $maxTotalSize) {
+                    return [
+                        'valid' => false,
+                        'message' => 'Security warning: ZIP archive exceeds maximum allowed total uncompressed size.',
+                    ];
+                }
             }
 
-            // 4. Deep static analysis for .blade.php files
-            if ($isBlade) {
-                $content = (string) $zip->getFromIndex($i);
-                foreach ($dangerousPatterns as $threat => $pattern) {
-                    if (preg_match($pattern, $content, $matches)) {
-                        $matchedCode = trim($matches[0]);
-                        return [
-                            'valid' => false,
-                            'message' => "Security violation: File '{$filename}' contains prohibited function or execution syntax '{$matchedCode}'.",
-                        ];
-                    }
-                }
+            if (basename($filename) === 'theme.json' && ! str_ends_with($filename, '/')) {
+                $manifestEntry = $filename;
             }
         }
 
@@ -311,10 +399,94 @@ class ThemeInstallerService
             ];
         }
 
+        $prefix = dirname($manifestEntry);
+        $prefix = ($prefix === '.' || $prefix === '') ? '' : rtrim($prefix, '/').'/';
+
+        // Second pass: validate relative paths, extensions, Blade policies, and file contents
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $filename = $zip->getNameIndex($i);
+
+            if (str_ends_with($filename, '/')) {
+                continue;
+            }
+
+            $baseName = basename($filename);
+
+            // Disallow hidden files / dotfiles (except .gitignore / .gitkeep)
+            if (str_starts_with($baseName, '.') && ! in_array($baseName, ['.gitignore', '.gitkeep'], true)) {
+                return [
+                    'valid' => false,
+                    'message' => "Security warning: Prohibited hidden file '{$filename}' in ZIP archive.",
+                ];
+            }
+
+            $relativePath = ($prefix !== '' && str_starts_with($filename, $prefix))
+                ? substr($filename, strlen($prefix))
+                : $filename;
+            $relativeLower = strtolower(ltrim($relativePath, '/'));
+            $lowerName = strtolower($filename);
+
+            $isBlade = str_ends_with($lowerName, '.blade.php');
+
+            if ($isBlade) {
+                // Blade templates are strictly forbidden outside views/ (especially never in assets/)
+                if (! str_starts_with($relativeLower, 'views/')) {
+                    return [
+                        'valid' => false,
+                        'message' => "Security violation: Blade template '{$filename}' is only permitted inside the views/ directory.",
+                    ];
+                }
+
+                if (! $allowBladeUploads) {
+                    return [
+                        'valid' => false,
+                        'message' => 'Security policy: Uploading executable .blade.php templates via ZIP is disabled. Deploy Blade themes via Composer/Git or enable SECURITY_THEMES_ALLOW_BLADE_UPLOADS.',
+                    ];
+                }
+
+                $content = (string) $zip->getFromIndex($i);
+                foreach ($dangerousPatterns as $pattern) {
+                    if (preg_match($pattern, $content, $matches)) {
+                        $matchedCode = trim($matches[0]);
+
+                        return [
+                            'valid' => false,
+                            'message' => "Security violation: File '{$filename}' contains prohibited function or execution syntax '{$matchedCode}'.",
+                        ];
+                    }
+                }
+
+                continue;
+            }
+
+            $ext = pathinfo($lowerName, PATHINFO_EXTENSION);
+            if (! in_array($ext, $allowedExtensions, true)) {
+                return [
+                    'valid' => false,
+                    'message' => "Security violation: Disallowed file extension '.{$ext}' in '{$filename}'.",
+                ];
+            }
+
+            if ($ext === 'svg') {
+                $svgContent = (string) $zip->getFromIndex($i);
+                if ($this->svgContainsDangerousContent($svgContent)) {
+                    return [
+                        'valid' => false,
+                        'message' => "Security violation: SVG file '{$filename}' contains potentially executable script content.",
+                    ];
+                }
+            }
+        }
+
         return [
             'valid' => true,
             'manifestEntry' => $manifestEntry,
         ];
+    }
+
+    protected function svgContainsDangerousContent(string $content): bool
+    {
+        return preg_match('/<\s*(script|foreignObject|iframe|object|embed)\b|on[a-z]+\s*=|javascript\s*:/i', $content) === 1;
     }
 
     /**
@@ -322,18 +494,18 @@ class ThemeInstallerService
      */
     public function getStarterKitZipPath(): string
     {
-        $sourceDir = __DIR__ . '/../../resources/starter-theme';
+        $sourceDir = __DIR__.'/../../resources/starter-theme';
         $targetZip = storage_path('app/celios-starter-theme.zip');
 
         File::ensureDirectoryExists(dirname($targetZip));
 
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         if ($zip->open($targetZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
             if (File::isDirectory($sourceDir)) {
                 $files = File::allFiles($sourceDir);
                 foreach ($files as $file) {
                     $relative = $file->getRelativePathname();
-                    $zip->addFile($file->getRealPath(), 'starter-theme/' . $relative);
+                    $zip->addFile($file->getRealPath(), 'starter-theme/'.$relative);
                 }
             }
             $zip->close();

@@ -7,13 +7,21 @@ use Celios\Core\Contracts\ThemeInterface;
 abstract class AbstractTheme implements ThemeInterface
 {
     protected string $id;
+
     protected string $name;
+
     protected string $description = '';
+
     protected string $version = '1.0.0';
+
     protected string $author = 'Celios';
+
     protected string $path = '';
+
     protected string $viewPath = '';
+
     protected ?string $screenshotUrl = null;
+
     protected array $menuLocations = [];
 
     public function getId(): string
@@ -48,7 +56,7 @@ abstract class AbstractTheme implements ThemeInterface
 
     public function getViewPath(): string
     {
-        return $this->viewPath ?: $this->path . '/views';
+        return $this->viewPath ?: $this->path.'/views';
     }
 
     public function getScreenshotUrl(): ?string

@@ -11,18 +11,39 @@ use Celios\Core\Models\PageRevision;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\Rule;
 
 class PageController extends Controller
 {
     /**
-     * List all visible CMS pages.
+     * List all visible CMS pages (Public).
      */
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
+        $perPage = min(max($request->integer('per_page', 25), 1), 100);
+
         $pages = Page::query()
             ->where('is_visible', true)
             ->orderBy('id')
-            ->get();
+            ->paginate($perPage)
+            ->withQueryString();
+
+        return PageResource::collection($pages);
+    }
+
+    /**
+     * List all CMS pages including hidden/drafts with pagination (Admin).
+     */
+    public function adminIndex(Request $request): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Page::class);
+
+        $perPage = min(max($request->integer('per_page', 15), 1), 50);
+
+        $pages = Page::query()
+            ->orderBy('id')
+            ->paginate($perPage)
+            ->withQueryString();
 
         return PageResource::collection($pages);
     }
@@ -46,7 +67,7 @@ class PageController extends Controller
     }
 
     /**
-     * Show published page by slug or ID.
+     * Show published page by slug or ID (Public).
      */
     public function show(string $slug): PageResource
     {
@@ -66,14 +87,26 @@ class PageController extends Controller
     }
 
     /**
+     * Show any page including hidden/drafts by ID (Admin).
+     */
+    public function adminShow(Page $page): PageResource
+    {
+        $this->authorize('view', $page);
+
+        return new PageResource($page);
+    }
+
+    /**
      * Create a new CMS page (Admin).
      */
     public function store(Request $request): PageResource
     {
+        $this->authorize('create', Page::class);
+
         $validated = $request->validate([
             'title' => ['required', 'array'],
             'slug' => ['required', 'array'],
-            'type' => ['nullable', 'string'],
+            'type' => ['nullable', 'string', Rule::in(array_column(PageType::cases(), 'value'))],
             'content' => ['nullable', 'array'],
             'draft_content' => ['nullable', 'array'],
             'is_visible' => ['boolean'],
@@ -89,10 +122,12 @@ class PageController extends Controller
      */
     public function update(Request $request, Page $page): PageResource
     {
+        $this->authorize('update', $page);
+
         $validated = $request->validate([
             'title' => ['sometimes', 'required', 'array'],
             'slug' => ['sometimes', 'required', 'array'],
-            'type' => ['nullable', 'string'],
+            'type' => ['nullable', 'string', Rule::in(array_column(PageType::cases(), 'value'))],
             'content' => ['nullable', 'array'],
             'draft_content' => ['nullable', 'array'],
             'is_visible' => ['boolean'],
@@ -108,6 +143,8 @@ class PageController extends Controller
      */
     public function destroy(Page $page): JsonResponse
     {
+        $this->authorize('delete', $page);
+
         if ($page->isSystem()) {
             return response()->json([
                 'message' => 'System and legal pages cannot be deleted.',
@@ -126,6 +163,8 @@ class PageController extends Controller
      */
     public function saveDraft(Request $request, Page $page): JsonResponse
     {
+        $this->authorize('update', $page);
+
         $validated = $request->validate([
             'blocks' => ['present', 'array'],
             'note' => ['nullable', 'string', 'max:255'],
@@ -147,6 +186,8 @@ class PageController extends Controller
      */
     public function publish(Request $request, Page $page): JsonResponse
     {
+        $this->authorize('update', $page);
+
         $validated = $request->validate([
             'blocks' => ['nullable', 'array'],
             'note' => ['nullable', 'string', 'max:255'],
@@ -174,6 +215,8 @@ class PageController extends Controller
      */
     public function revisions(Page $page): AnonymousResourceCollection
     {
+        $this->authorize('view', $page);
+
         $revisions = $page->revisions()->with('user')->get();
 
         return PageRevisionResource::collection($revisions);
@@ -184,6 +227,7 @@ class PageController extends Controller
      */
     public function restoreRevision(Page $page, PageRevision $revision): JsonResponse
     {
+        $this->authorize('update', $page);
         abort_unless($revision->page_id === $page->id, 404);
 
         $page->restoreRevision($revision);

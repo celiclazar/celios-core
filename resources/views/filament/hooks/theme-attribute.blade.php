@@ -1,10 +1,11 @@
 @php
-    $adminTheme = (string) setting('admin_theme', \Celios\Core\Support\Themes\ThemePaletteRegistry::DEFAULT_THEME);
+    $rawAdminTheme = (string) setting('admin_theme', \Celios\Core\Support\Themes\ThemePaletteRegistry::DEFAULT_THEME);
+    $adminTheme = preg_replace('/[^a-zA-Z0-9_-]/', '', $rawAdminTheme) ?: \Celios\Core\Support\Themes\ThemePaletteRegistry::DEFAULT_THEME;
     $registry = app(\Celios\Core\Support\Themes\ThemePaletteRegistry::class);
     $isDarkDefault = $registry->isAdminDarkDefault($adminTheme);
     $isForceDark = $registry->isAdminForceDark($adminTheme);
 @endphp
-<script>
+<script @nonce>
     const adminTheme = '{{ $adminTheme }}';
     const isForceDark = @json($isForceDark);
     const isDarkDefault = @json($isDarkDefault);

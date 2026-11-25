@@ -1,4 +1,4 @@
-@inject('menuResolver', 'App\Services\MenuResolverService')
+@inject('menuResolver', 'Celios\Core\Services\MenuResolverService')
 
 @php
     $footerItems = $menuResolver->getMenuForLocation('footer') ?? [];
@@ -109,7 +109,7 @@
                 <a class="hover:text-on-surface transition-colors" href="{{ url('/' . $locale . '/uslovi-koriscenja') }}">{{ $locale === 'sr' ? 'Uslovi' : 'Terms' }}</a>
                 @if((bool) setting('cookie_consent_enabled', '1'))
                     <button type="button"
-                        onclick="if(window.CeliosConsent) { window.CeliosConsent.openModal(); } else { window.dispatchEvent(new CustomEvent('celios:open-cookie-preferences')); }"
+                        data-open-cookie-preferences
                         class="hover:text-on-surface transition-colors flex items-center gap-1 cursor-pointer focus:outline-none">
                         <span class="material-symbols-outlined text-sm">cookie</span>
                         <span>{{ __('cookies.ui_cookie_settings_link') }}</span>

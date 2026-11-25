@@ -4,17 +4,22 @@ namespace Celios\Core\Http\Controllers;
 
 use Celios\Core\Enums\PageType;
 use Celios\Core\Models\Brand;
+use Celios\Core\Models\CmsSlug;
 use Celios\Core\Models\Page;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 
 class CmsPageController extends Controller
 {
     public function home()
     {
-        $defaultLocale = config('locales.default', 'sr');
+        $defaultLocale = function_exists('default_locale')
+            ? default_locale()
+            : config('locales.default', 'sr');
 
         return $this->render($defaultLocale, 'home');
     }
@@ -28,16 +33,20 @@ class CmsPageController extends Controller
 
     public function render($locale = null, $slug = null)
     {
-        $isPreview = request()->has('preview') && auth()->check();
+        $isPreview = request()->has('preview') && $this->canPreviewPages(auth()->user());
 
         if ($isPreview) {
-            [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
+            [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug, includeHidden: true);
         } else {
             try {
                 $version = Page::cacheVersion();
                 $brandVersion = Brand::cacheVersion();
                 $cacheKey = 'cms_page_resolve_v'.$version.'_b'.$brandVersion.'_'.md5(($locale ?? '').'_'.($slug ?? ''));
                 $cached = Cache::get($cacheKey);
+
+                if ($cached === '__cms_not_found__') {
+                    throw (new ModelNotFoundException)->setModel(Page::class);
+                }
 
                 if (
                     $cached !== null
@@ -51,7 +60,13 @@ class CmsPageController extends Controller
                     $page = (new Page)->newFromBuilder($cached['attributes']);
                     $resolvedLocale = is_string($cached['locale'] ?? null) ? $cached['locale'] : null;
                 } else {
-                    [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
+                    try {
+                        [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
+                    } catch (ModelNotFoundException $notFound) {
+                        // Short negative cache (60s) to blunt 404 bot scans
+                        Cache::put($cacheKey, '__cms_not_found__', 60);
+                        throw $notFound;
+                    }
 
                     Cache::put($cacheKey, [
                         'attributes' => $page->getAttributes(),
@@ -70,13 +85,16 @@ class CmsPageController extends Controller
             App::setLocale($resolvedLocale);
         }
 
-        // KORAK 4: Preview logika i slanje u Blade
+        // Preview logic & Blade rendering
         $activeRevision = null;
         $pageContent = $page->content;
 
         if ($isPreview) {
             if (request()->filled('revision_id')) {
-                $activeRevision = $page->revisions()->with('user')->find(request('revision_id'));
+                $revisionId = (int) request()->input('revision_id');
+                $activeRevision = $revisionId > 0
+                    ? $page->revisions()->with('user')->find($revisionId)
+                    : null;
                 if ($activeRevision) {
                     $pageContent = $activeRevision->content;
                 }
@@ -89,7 +107,22 @@ class CmsPageController extends Controller
             'page' => $page,
             'content' => $pageContent,
             'activeRevision' => $activeRevision,
+            'isPreview' => $isPreview,
         ]);
+    }
+
+    protected function canPreviewPages(mixed $user): bool
+    {
+        if (! is_object($user)) {
+            return false;
+        }
+
+        if (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['super_admin', 'super-admin', 'admin'])) {
+            return true;
+        }
+
+        return Gate::forUser($user)->allows('viewAny', Page::class)
+            || (method_exists($user, 'can') && ($user->can('Update:Page') || $user->can('View:Page')));
     }
 
     /**
@@ -97,7 +130,7 @@ class CmsPageController extends Controller
      *
      * @return array{0: Page, 1: string|null}
      */
-    protected function resolvePageAndLocale(?string $locale = null, ?string $slug = null): array
+    protected function resolvePageAndLocale(?string $locale = null, ?string $slug = null, bool $includeHidden = false): array
     {
         $supportedLocales = function_exists('active_locale_codes')
             ? active_locale_codes()
@@ -105,58 +138,130 @@ class CmsPageController extends Controller
         $page = null;
         $resolvedLocale = null;
 
-        // KORAK 1: Ako je eksplicitno prosleđen jezik kao prvi parametar (npr. /en/test ili /en)
-        if (in_array($locale, $supportedLocales)) {
+        $baseQuery = fn () => Page::query()->when(! $includeHidden, fn ($q) => $q->where('is_visible', true));
+
+        // Step 1: Explicit locale prefix (e.g. /en/about or /en)
+        if (in_array($locale, $supportedLocales, true)) {
             $resolvedLocale = $locale;
             App::setLocale($locale);
             $currentLocale = $locale;
 
             if (empty($slug) || $slug === '/' || $slug === 'home') {
-                $page = Page::where('is_visible', true)
+                $page = $baseQuery()
                     ->where(function ($query) use ($currentLocale) {
                         $query->where('type', PageType::HOME->value)
                             ->orWhere("slug->{$currentLocale}", 'home');
                     })
                     ->first();
             } else {
-                $page = Page::where('is_visible', true)
-                    ->where("slug->{$currentLocale}", $slug)
-                    ->first();
+                $page = $this->findPageByIndexedSlug($slug, $currentLocale, $includeHidden)
+                    ?? $baseQuery()->where("slug->{$currentLocale}", $slug)->first();
             }
         }
 
-        // KORAK 2: Ako jezik NIJE prosleđen (npr. samo /test ili /proba) OR prva pretraga nije uspela
+        // Step 2: Unprefixed slug or fallback cross-locale lookup
         if (! $page) {
             $targetSlug = $slug ?: $locale;
 
             if (empty($targetSlug) || $targetSlug === '/' || $targetSlug === 'home') {
-                $page = Page::where('is_visible', true)
+                $page = $baseQuery()
                     ->where('type', PageType::HOME->value)
                     ->first();
             }
 
             if (! $page) {
-                // PAMETNA PRETRAGA: Tražimo slug kroz SVE jezike u bazi odjednom
-                $page = Page::where('is_visible', true)
-                    ->where(function ($query) use ($targetSlug, $supportedLocales) {
-                        foreach ($supportedLocales as $lang) {
-                            $query->orWhere("slug->{$lang}", $targetSlug);
-                        }
-                    })
-                    ->firstOrFail();
+                $indexedMatch = $this->findPageByIndexedSlugAnyLocale((string) $targetSlug, $supportedLocales, $includeHidden);
 
-                // KORAK 3: Kada pronađemo stranicu, detektujemo na kom jeziku je pronađen slug
-                // i prebacujemo ceo sajt na taj jezik!
-                foreach ($supportedLocales as $lang) {
-                    if ($page->getTranslation('slug', $lang) === $targetSlug) {
-                        $resolvedLocale = $lang;
-                        App::setLocale($lang);
-                        break;
+                if ($indexedMatch !== null) {
+                    [$page, $resolvedLocale] = $indexedMatch;
+                    if ($resolvedLocale) {
+                        App::setLocale($resolvedLocale);
+                    }
+                } else {
+                    $page = $baseQuery()
+                        ->where(function ($query) use ($targetSlug, $supportedLocales) {
+                            foreach ($supportedLocales as $lang) {
+                                $query->orWhere("slug->{$lang}", $targetSlug);
+                            }
+                        })
+                        ->firstOrFail();
+
+                    foreach ($supportedLocales as $lang) {
+                        if ($page->getTranslation('slug', $lang) === $targetSlug) {
+                            $resolvedLocale = $lang;
+                            App::setLocale($lang);
+                            break;
+                        }
                     }
                 }
             }
         }
 
         return [$page, $resolvedLocale];
+    }
+
+    protected function findPageByIndexedSlug(string $slug, string $locale, bool $includeHidden): ?Page
+    {
+        try {
+            if (! Schema::hasTable('cms_slugs')) {
+                return null;
+            }
+
+            $slugRow = CmsSlug::where('sluggable_type', Page::class)
+                ->where('locale', $locale)
+                ->where('slug', ltrim($slug, '/'))
+                ->first();
+
+            if (! $slugRow) {
+                return null;
+            }
+
+            return Page::query()
+                ->whereKey($slugRow->sluggable_id)
+                ->when(! $includeHidden, fn ($q) => $q->where('is_visible', true))
+                ->first();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $supportedLocales
+     * @return array{0: Page, 1: string|null}|null
+     */
+    protected function findPageByIndexedSlugAnyLocale(string $slug, array $supportedLocales, bool $includeHidden): ?array
+    {
+        try {
+            if (! Schema::hasTable('cms_slugs')) {
+                return null;
+            }
+
+            $rows = CmsSlug::where('sluggable_type', Page::class)
+                ->where('slug', ltrim($slug, '/'))
+                ->whereIn('locale', $supportedLocales)
+                ->get();
+
+            if ($rows->isEmpty()) {
+                return null;
+            }
+
+            // Respect configured locale precedence
+            $ordered = $rows->sortBy(fn (CmsSlug $row) => array_search($row->locale, $supportedLocales, true));
+
+            foreach ($ordered as $row) {
+                $page = Page::query()
+                    ->whereKey($row->sluggable_id)
+                    ->when(! $includeHidden, fn ($q) => $q->where('is_visible', true))
+                    ->first();
+
+                if ($page) {
+                    return [$page, $row->locale];
+                }
+            }
+
+            return null;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }

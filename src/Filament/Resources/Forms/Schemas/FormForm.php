@@ -81,7 +81,7 @@ class FormForm
                     ->schema([
                         Repeater::make('fields')
                             ->label(__('forms.form_fields'))
-                            ->itemLabel(fn (array $state): ?string => ($state['label']['sr'] ?? $state['label']['en'] ?? $state['label']['it'] ?? __('forms.field_label')))
+                            ->itemLabel(fn (array $state): string => (string) ($state['label']['sr'] ?? $state['label']['en'] ?? $state['label']['it'] ?? __('forms.field_label')))
                             ->collapsible()
                             ->collapsed(false)
                             ->cloneable()

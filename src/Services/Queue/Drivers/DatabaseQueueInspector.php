@@ -49,10 +49,11 @@ class DatabaseQueueInspector implements QueueDriverInspectorInterface
                 $query->where('queue', $queue);
             }
 
-            return $query->orderBy('id', 'asc')
+            /** @var Collection<int, array<string, mixed>> $pending */
+            $pending = $query->orderBy('id', 'asc')
                 ->limit($limit)
                 ->get()
-                ->map(function (QueueJob $job) {
+                ->map(function (QueueJob $job): array {
                     $payload = $job->payload_array;
 
                     return [
@@ -67,7 +68,10 @@ class DatabaseQueueInspector implements QueueDriverInspectorInterface
                         'payload' => $payload,
                         'formatted_payload' => json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
                     ];
-                });
+                })
+                ->values();
+
+            return $pending;
         } catch (Throwable) {
             return collect();
         }

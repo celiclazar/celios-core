@@ -85,7 +85,6 @@ class ActivityResource extends Resource
         return false;
     }
 
-
     public static function getNavigationLabel(): string
     {
         return __('sidebar.activities');

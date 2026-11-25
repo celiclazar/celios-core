@@ -36,6 +36,13 @@ class ModuleServiceProvider extends ServiceProvider
 
         foreach ($modules as $modulePath) {
             $studlyName = Str::studly(basename($modulePath));
+            $providerClass = "Modules\\{$studlyName}\\{$studlyName}ServiceProvider";
+
+            // Modules with a dedicated ServiceProvider manage their own routes, views,
+            // migrations, and translations so monorepo and standalone Composer installs behave identically.
+            if (class_exists($providerClass)) {
+                continue;
+            }
 
             // 1. Web Routes
             if (File::exists($modulePath.'/Routes/web.php')) {
@@ -76,13 +83,15 @@ class ModuleServiceProvider extends ServiceProvider
         foreach ($modules as $modulePath) {
             $studlyName = Str::studly(basename($modulePath));
 
-            // 1. Auto-register Module ServiceProvider if it exists
+            // 1. Auto-register Module ServiceProvider if it exists (it owns its own config/resources)
             $providerClass = "Modules\\{$studlyName}\\{$studlyName}ServiceProvider";
             if (class_exists($providerClass)) {
                 $this->app->register($providerClass);
+
+                continue;
             }
 
-            // 2. Auto-merge Module configs
+            // 2. Auto-merge Module configs for provider-less local modules
             $configPath = $modulePath.'/Config';
             if (File::exists($configPath)) {
                 foreach (File::files($configPath) as $configFile) {

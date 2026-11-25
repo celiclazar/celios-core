@@ -4,6 +4,7 @@ namespace Celios\Core\Filament\Resources\Menus\Tables;
 
 use Celios\Core\Filament\Resources\Menus\MenuResource;
 use Celios\Core\Models\Menu;
+use Celios\Core\Services\ThemeManager;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -27,7 +28,7 @@ class MenusTable
                     ->label(__('menus.locations') ?? 'Display Locations')
                     ->state(function (Menu $record): array {
                         $assigned = $record->getAssignedLocations();
-                        $themeLocations = app(\Celios\Core\Services\ThemeManager::class)->getMenuLocations();
+                        $themeLocations = app(ThemeManager::class)->getMenuLocations();
 
                         return array_values(array_map(fn ($key) => $themeLocations[$key] ?? ucfirst(str_replace('_', ' ', $key)), $assigned));
                     })
@@ -74,7 +75,7 @@ class MenusTable
                     DeleteBulkAction::make()
                         ->label(__('actions.delete_selected'))
                         ->action(function (Collection $records) {
-                            $records->reject(fn (Menu $menu) => $menu->isSystem())->each->delete();
+                            $records->reject(fn ($menu) => $menu instanceof Menu && $menu->isSystem())->each->delete();
                         }),
                 ])->label(__('actions.bulk_actions')),
             ]);

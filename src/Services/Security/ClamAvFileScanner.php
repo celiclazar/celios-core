@@ -72,9 +72,26 @@ class ClamAvFileScanner implements FileScannerInterface
 
         stream_set_timeout($socket, $timeout);
 
-        // Send SCAN command
-        fwrite($socket, "SCAN {$filePath}\n");
-        $response = trim((string) fgets($socket));
+        // Stream file bytes using zINSTREAM protocol so remote/containerized clamd works without shared filesystem paths
+        $streamHandle = @fopen($filePath, 'rb');
+        if ($streamHandle === false) {
+            fclose($socket);
+
+            return null;
+        }
+
+        fwrite($socket, "zINSTREAM\0");
+        while (! feof($streamHandle)) {
+            $chunk = fread($streamHandle, 8192);
+            if ($chunk === false || $chunk === '') {
+                break;
+            }
+            fwrite($socket, pack('N', strlen($chunk)).$chunk);
+        }
+        fclose($streamHandle);
+        fwrite($socket, pack('N', 0));
+
+        $response = trim((string) fgets($socket), "\0\r\n ");
         fclose($socket);
 
         if (empty($response)) {

@@ -14,6 +14,7 @@ use Celios\Core\Models\NewsletterCampaign;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class NewsletterCampaignResource extends Resource
 {
@@ -69,7 +70,7 @@ class NewsletterCampaignResource extends Resource
         return __('sidebar.campaign_single');
     }
 
-    public static function getRecordTitle(?\Illuminate\Database\Eloquent\Model $record): ?string
+    public static function getRecordTitle(?Model $record): ?string
     {
         return $record instanceof NewsletterCampaign ? $record->displayTitle() : null;
     }

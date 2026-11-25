@@ -7,6 +7,7 @@ use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Celios\Core\Filament\Pages\Auth\EditProfile;
 use Celios\Core\Filament\Pages\Dashboard;
 use Celios\Core\Http\Middleware\EnsureFilamentModuleEnabled;
+use Celios\Core\Services\ModuleRegistry;
 use Celios\Core\Support\Themes\ThemePaletteRegistry;
 use Filament\Contracts\Plugin;
 use Filament\Enums\ThemeMode;
@@ -190,9 +191,9 @@ class CeliosPlugin implements Plugin
                 ->collapsed();
         }
 
-        $navigationGroups[] = NavigationGroup::make(fn () => __('sidebar.group_appointments'))
-            ->icon('heroicon-o-calendar-days')
-            ->collapsible();
+        foreach (ModuleRegistry::resolveNavigationGroups() as $moduleGroup) {
+            $navigationGroups[] = $moduleGroup;
+        }
 
         if ($this->hasSystemGroup) {
             $navigationGroups[] = NavigationGroup::make(fn () => __('sidebar.group_system'))
@@ -325,15 +326,17 @@ class CeliosPlugin implements Plugin
             );
         }
 
-        if ($this->hasFullCalendar
-            && class_exists(\Saade\FilamentFullCalendar\FilamentFullCalendarPlugin::class)
-            && class_exists(\Modules\Appointments\AppointmentsServiceProvider::class)
-            && ! $panel->hasPlugin('filament-fullcalendar')) {
-            $panel->plugin(
-                \Saade\FilamentFullCalendar\FilamentFullCalendarPlugin::make()
-                    ->selectable()
-                    ->editable()
-            );
+        foreach (ModuleRegistry::getPanelPlugins() as $pluginId => $factory) {
+            if ($pluginId === 'filament-fullcalendar' && ! $this->hasFullCalendar) {
+                continue;
+            }
+
+            if (! $panel->hasPlugin($pluginId)) {
+                $plugin = $factory();
+                if ($plugin !== null) {
+                    $panel->plugin($plugin);
+                }
+            }
         }
     }
 

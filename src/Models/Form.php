@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User;
 use Spatie\Translatable\HasTranslations;
 
 class Form extends Model
@@ -56,6 +57,9 @@ class Form extends Model
         'is_active' => 'boolean',
     ];
 
+    /**
+     * @return HasMany<FormSubmission, $this>
+     */
     public function submissions(): HasMany
     {
         return $this->hasMany(FormSubmission::class)->latest('id');
@@ -94,6 +98,9 @@ class Form extends Model
         });
     }
 
+    /**
+     * @return BelongsTo<Page, $this>
+     */
     public function redirectPage(): BelongsTo
     {
         return $this->belongsTo(Page::class, 'redirect_page_id');
@@ -132,7 +139,7 @@ class Form extends Model
             return false;
         }
 
-        if ($user->hasRole('super_admin')) {
+        if (method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
             return true;
         }
 
@@ -142,6 +149,6 @@ class Form extends Model
             return true;
         }
 
-        return $user->hasAnyRole($roles);
+        return method_exists($user, 'hasAnyRole') && $user->hasAnyRole($roles);
     }
 }

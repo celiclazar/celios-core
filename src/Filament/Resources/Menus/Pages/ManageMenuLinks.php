@@ -4,6 +4,7 @@ namespace Celios\Core\Filament\Resources\Menus\Pages;
 
 use Celios\Core\Filament\Resources\Menus\MenuResource;
 use Celios\Core\Models\Category as BlogCategory;
+use Celios\Core\Models\Menu;
 use Celios\Core\Models\MenuItem;
 use Celios\Core\Models\Page as CmsPage;
 use Celios\Core\Models\Post as BlogPost;
@@ -23,6 +24,9 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
+/**
+ * @method Menu getRecord()
+ */
 class ManageMenuLinks extends ManageRelatedRecords
 {
     protected static string $resource = MenuResource::class;
@@ -36,13 +40,12 @@ class ManageMenuLinks extends ManageRelatedRecords
         ]);
     }
 
-    public function reorderTable(array $order, int | string | null $draggedRecordKey = null): void
+    public function reorderTable(array $order, int|string|null $draggedRecordKey = null): void
     {
         parent::reorderTable($order, $draggedRecordKey);
 
-        if ($menu = $this->getRecord()) {
-            app(MenuResolverService::class)->clearCache($menu->key);
-        }
+        $menu = $this->getRecord();
+        app(MenuResolverService::class)->clearCache($menu->key);
     }
 
     public function form(Schema $schema): Schema
@@ -86,10 +89,6 @@ class ManageMenuLinks extends ManageRelatedRecords
                             ->options(function (?MenuItem $record): array {
                                 $locale = app()->getLocale();
                                 $menu = $this->getRecord();
-
-                                if (! $menu) {
-                                    return [];
-                                }
 
                                 return $menu->menuItems()
                                     ->when($record?->exists, fn ($query) => $query->where('id', '!=', $record->id))

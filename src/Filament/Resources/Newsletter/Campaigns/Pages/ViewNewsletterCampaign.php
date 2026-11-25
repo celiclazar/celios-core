@@ -54,9 +54,10 @@ class ViewNewsletterCampaign extends ViewRecord
                 ->action(function (NewsletterCampaign $record, array $data, NewsletterMailerService $mailerService) {
                     try {
                         $locale = config('locales.default', 'sr');
+                        $user = auth()->user();
                         $dummySub = new NewsletterSubscriber([
                             'email' => $data['test_email'],
-                            'first_name' => auth()->user()?->name ?? 'Admin',
+                            'first_name' => $user ? $user->name : 'Admin',
                             'locale' => $locale,
                             'unsubscribe_token' => 'test-token',
                         ]);

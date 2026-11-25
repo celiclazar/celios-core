@@ -20,19 +20,15 @@
 
     <link rel="canonical" href="{{ $post->getUrl($locale) }}" />
 
-    @foreach(['sr', 'en', 'it'] as $lang)
+    @foreach(active_locale_codes() as $lang)
         @php $langSlug = $post->getTranslation('slug', $lang); @endphp
         @if(!empty($langSlug))
             <link rel="alternate" hreflang="{{ $lang }}" href="{{ url("/{$lang}/blog/{$langSlug}") }}" />
         @endif
     @endforeach
+    <link rel="alternate" hreflang="x-default" href="{{ $post->getUrl(default_locale()) }}" />
 
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    @include('partials.frontend-assets')
 </head>
 <body class="bg-surface font-body-md text-body-md text-on-surface antialiased min-h-screen flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
 
@@ -97,7 +93,7 @@
 
             {{-- Post Body --}}
             <div class="rounded-2xl sm:rounded-3xl bg-surface-container-lowest border border-surface-container-high/60 p-5 sm:p-space-8 md:p-space-12 shadow-sm prose prose-slate max-w-none text-on-surface font-body-md leading-relaxed break-words">
-                {!! $postBody !!}
+                {!! sanitize_html($postBody) !!}
             </div>
 
             {{-- Related Posts --}}

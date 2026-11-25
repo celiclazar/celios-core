@@ -66,10 +66,40 @@ class PostController extends Controller
     }
 
     /**
+     * List all posts including drafts (Admin).
+     */
+    public function adminIndex(Request $request): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Post::class);
+
+        $perPage = min(max($request->integer('per_page', 15), 1), 50);
+
+        $posts = Post::query()
+            ->with(['category', 'author', 'featuredImage'])
+            ->latest('id')
+            ->paginate($perPage)
+            ->withQueryString();
+
+        return PostResource::collection($posts);
+    }
+
+    /**
+     * Show any post including drafts (Admin).
+     */
+    public function adminShow(Post $post): PostResource
+    {
+        $this->authorize('view', $post);
+
+        return new PostResource($post->load(['category', 'author', 'featuredImage']));
+    }
+
+    /**
      * Create a new blog post (Admin).
      */
     public function store(Request $request): PostResource
     {
+        $this->authorize('create', Post::class);
+
         $validated = $request->validate([
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'author_id' => ['nullable', 'integer', 'exists:users,id'],
@@ -94,6 +124,8 @@ class PostController extends Controller
      */
     public function update(Request $request, Post $post): PostResource
     {
+        $this->authorize('update', $post);
+
         $validated = $request->validate([
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'author_id' => ['nullable', 'integer', 'exists:users,id'],
@@ -116,6 +148,8 @@ class PostController extends Controller
      */
     public function destroy(Post $post): JsonResponse
     {
+        $this->authorize('delete', $post);
+
         $post->delete();
 
         return response()->json([

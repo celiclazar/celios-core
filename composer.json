@@ -10,16 +10,16 @@
         }
     ],
     "require": {
-        "php": "^8.3 || ^8.4 || ^8.5",
-        "illuminate/support": "^11.0|^12.0|^13.0",
-        "filament/filament": "^5.0|^4.0|^3.0",
+        "php": "^8.4 || ^8.5",
+        "illuminate/support": "^12.0|^13.0",
+        "filament/filament": "^5.0",
         "awcodes/filament-curator": "^5.0",
-        "bezhansalleh/filament-language-switch": "^4.3|^5.0",
-        "bezhansalleh/filament-shield": "^4.2|^4.3",
+        "bezhansalleh/filament-language-switch": "^5.0",
+        "bezhansalleh/filament-shield": "^4.3",
         "spatie/laravel-translatable": "^6.0",
-        "spatie/laravel-permission": "^6.0|^7.0|^8.0",
-        "spatie/laravel-activitylog": "^4.12|^5.0",
-        "spatie/laravel-medialibrary": "^10.0|^11.0",
+        "spatie/laravel-permission": "^7.0|^8.0",
+        "spatie/laravel-activitylog": "^5.0",
+        "spatie/laravel-medialibrary": "^11.0",
         "spatie/laravel-health": "^1.39",
         "spatie/cpu-load-health-check": "^1.0",
         "spatie/laravel-backup": "^10.2",
@@ -34,10 +34,15 @@
         },
         "files": [
             "src/Helpers/settings.php",
-            "src/Helpers/pages.php"
+            "src/Helpers/pages.php",
+            "src/Helpers/security.php"
         ]
     },
     "extra": {
+        "branch-alias": {
+            "dev-master": "1.x-dev",
+            "dev-main": "1.x-dev"
+        },
         "laravel": {
             "providers": [
                 "Celios\\Core\\CeliosServiceProvider"

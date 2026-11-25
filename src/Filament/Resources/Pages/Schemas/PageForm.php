@@ -94,7 +94,7 @@ class PageForm
                             ->required($lang === config('locales.default', 'sr'))
                             ->live(onBlur: true)
                             ->afterStateUpdated(function ($state, callable $set, callable $get, ?Page $record, string $operation) use ($lang) {
-                                $pageType = $record?->type ?? (PageType::tryFrom((string) $get('type')));
+                                $pageType = $record ? $record->type : PageType::tryFrom((string) $get('type'));
                                 if ($operation === 'create' && (! $pageType || ! $pageType->isSystem())) {
                                     $set("slug.{$lang}", str($state)->slug());
                                 }
@@ -104,7 +104,7 @@ class PageForm
                             ->label(__('fields.url_slug').' ('.strtoupper($lang).')')
                             ->required($lang === config('locales.default', 'sr'))
                             ->disabled(function (?Page $record, callable $get) {
-                                $pageType = $record?->type ?? (PageType::tryFrom((string) $get('type')));
+                                $pageType = $record ? $record->type : PageType::tryFrom((string) $get('type'));
 
                                 return $pageType?->isSystem() ?? false;
                             })
@@ -115,7 +115,7 @@ class PageForm
                                 ignoreRecord: true
                             )
                             ->helperText(function (?Page $record, callable $get) {
-                                $pageType = $record?->type ?? (PageType::tryFrom((string) $get('type')));
+                                $pageType = $record ? $record->type : PageType::tryFrom((string) $get('type'));
                                 if ($pageType && $pageType->isSystem()) {
                                     return __('fields.system_page_slug_locked');
                                 }

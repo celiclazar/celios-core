@@ -76,6 +76,7 @@ class NewsletterController extends Controller
         // 4. Send Double Opt-In Email if enabled
         if ($doubleOptIn) {
             dispatch(new SendSubscriptionConfirmationJob($subscriber));
+
             return response()->json([
                 'success' => true,
                 'message' => 'Please check your inbox to confirm your subscription.',
@@ -113,9 +114,18 @@ class NewsletterController extends Controller
     /**
      * Unsubscribe from newsletter using unsubscribe token.
      */
-    public function unsubscribe(string $token): JsonResponse
+    public function unsubscribe(Request $request, ?string $token = null): JsonResponse
     {
-        $subscriber = NewsletterSubscriber::where('unsubscribe_token', $token)->first();
+        $resolvedToken = $token ?? (string) $request->input('token', '');
+
+        if ($resolvedToken === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unsubscribe token is required.',
+            ], 422);
+        }
+
+        $subscriber = NewsletterSubscriber::where('unsubscribe_token', $resolvedToken)->first();
 
         if (! $subscriber) {
             return response()->json([
@@ -137,6 +147,8 @@ class NewsletterController extends Controller
      */
     public function subscribers(Request $request): AnonymousResourceCollection
     {
+        $this->authorize('viewAny', NewsletterSubscriber::class);
+
         $status = $request->input('status');
         $search = $request->input('search');
         $perPage = min(max($request->integer('per_page', 15), 1), 50);
@@ -160,6 +172,8 @@ class NewsletterController extends Controller
      */
     public function destroySubscriber(NewsletterSubscriber $subscriber): JsonResponse
     {
+        $this->authorize('delete', $subscriber);
+
         $subscriber->delete();
 
         return response()->json([
@@ -172,6 +186,8 @@ class NewsletterController extends Controller
      */
     public function campaigns(Request $request): AnonymousResourceCollection
     {
+        $this->authorize('viewAny', NewsletterCampaign::class);
+
         $perPage = min(max($request->integer('per_page', 15), 1), 50);
 
         $campaigns = NewsletterCampaign::query()
@@ -187,6 +203,8 @@ class NewsletterController extends Controller
      */
     public function storeCampaign(Request $request): NewsletterCampaignResource
     {
+        $this->authorize('create', NewsletterCampaign::class);
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'subject' => ['required', 'array'],
@@ -209,6 +227,8 @@ class NewsletterController extends Controller
      */
     public function showCampaign(NewsletterCampaign $campaign): NewsletterCampaignResource
     {
+        $this->authorize('view', $campaign);
+
         return new NewsletterCampaignResource($campaign);
     }
 
@@ -217,6 +237,8 @@ class NewsletterController extends Controller
      */
     public function updateCampaign(Request $request, NewsletterCampaign $campaign): NewsletterCampaignResource
     {
+        $this->authorize('update', $campaign);
+
         $validated = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'subject' => ['sometimes', 'required', 'array'],
@@ -237,6 +259,8 @@ class NewsletterController extends Controller
      */
     public function destroyCampaign(NewsletterCampaign $campaign): JsonResponse
     {
+        $this->authorize('delete', $campaign);
+
         $campaign->delete();
 
         return response()->json([

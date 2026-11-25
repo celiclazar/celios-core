@@ -25,9 +25,8 @@ class InteractiveShowcaseBlock
                                 ->default('Fleksibilni Graditelj Stranica'),
 
                             TextInput::make("section_title.{$lang}")
-                                ->label('Naslov sekcije ('.strtoupper($lang).')')
-                                ->required($lang === 'sr')
-                                ->default('Modularni Blokovi u Akciji'),
+                                ->label('Section Title ('.strtoupper($lang).')')
+                                ->required($lang === default_locale()),
 
                             Textarea::make("section_desc.{$lang}")
                                 ->label('Opis sekcije ('.strtoupper($lang).')')
@@ -85,20 +84,24 @@ class InteractiveShowcaseBlock
                     ),
 
                 TextInput::make('split_image_url')
-                    ->label('Split Tab - URL Slike')
-                    ->default('https://lh3.googleusercontent.com/aida-public/AB6AXuDkf9ewQzU8QrKp-qRL56pWjwkvGuD7ubhnCzQG2lQ3cXK8OeVT2DiWye2s7qUBbEpzkdwuSKViMomNK6UMezxrtp0V39vILCEAlop2DbKYEqJhjp5zH41YDtd6mFFXMGXsdp7MhUTccnlIq819Veu-nQUBPgVw1lWsbzSPjVOsKqVbJF6iXKQhmc4fGdGIhNsaWVSfUgRTRzaL2HS4cv1TOla65PFv9nAEPAdAkskWyrbgn4Lmux9V'),
+                    ->label('Split Tab - Image URL')
+                    ->placeholder('https://example.com/images/split.jpg')
+                    ->url(),
 
                 TextInput::make('bento_1_image_url')
-                    ->label('Bento Tab - URL Slike 1')
-                    ->default('https://lh3.googleusercontent.com/aida-public/AB6AXuBgPZGNZyyWgfr6P7GSDV7tl2GrapFX1nw2u_tHypcpspgbcZ7cXXyhWfwFkPOzgDJ10E_ECXgCihBN5WucWOorYScmJjV_ORJHQrGhm9g4cVHk1w14lK1OgZqYl6M_kCTa7yMuxAIHT_AMuGLYN1V-95dGLW52HftxK3siFl1V7uvSnFJEn4Q9fZOuRXA06WWKyQ7dI3NsP8kgNKV8Zv5cxsQjVnS3L4Da-uwr97ZCnOu3h3pFn0xh'),
+                    ->label('Bento Tab - Image URL 1')
+                    ->placeholder('https://example.com/images/bento.jpg')
+                    ->url(),
 
                 TextInput::make('case_1_image_url')
-                    ->label('Case Study 1 - URL Slike')
-                    ->default('https://lh3.googleusercontent.com/aida-public/AB6AXuDlIynnFgBMnTnaqqupl5wwvbzkGlFY-9ZPFJw3V-F0tVuEu3dgff_ECLLyurfGYcG0FRqQGv7i2zQD5LB3Wbn7OY6ceDL_PyhHGAmRWcQiR1exm15bvFPVhtm53ldv5cuExy3IhO7eMW81ixd3VkFlk9CukXirLsNLDk281T2foV93db1sySxIIVBJXwLzEuzhAeShK3rp9ILkiorP91QMkV_A0Vx8vDkUDMqD56-MqGuHQXIzxMJJ'),
+                    ->label('Case Study 1 - Image URL')
+                    ->placeholder('https://example.com/images/case-1.jpg')
+                    ->url(),
 
                 TextInput::make('case_2_image_url')
-                    ->label('Case Study 2 - URL Slike')
-                    ->default('https://lh3.googleusercontent.com/aida-public/AB6AXuAPgH8jA1mFcORzMpMwVjE_Hrc4c2bY62pDD2tjTxmRJPajDsbiRtUJX_kuw0bPWe72862DGNwQxE-0WXeTpEUserPwCLTYob1DRbKt1Vz6RcuRd-gjzyCL4UtA8xgiIgUr0P5Rzre6n_YAKbn7su0ayJj1Lf7ChkvPgKSbaOnRRGa7B-MhuwEcw4bYv5oXaNHCuI0rvbEtCDgs3gWAzPEBf7oI9PVDbO42v8O1gvm6a1YhwBlqHv83'),
+                    ->label('Case Study 2 - Image URL')
+                    ->placeholder('https://example.com/images/case-2.jpg')
+                    ->url(),
             ]);
     }
 }

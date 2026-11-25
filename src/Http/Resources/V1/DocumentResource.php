@@ -29,7 +29,7 @@ class DocumentResource extends JsonResource
             'file_type' => $this->file_type,
             'file_size' => $this->file_size,
             'version' => $this->version,
-            'access_level' => $this->access_level?->value ?? $this->access_level,
+            'access_level' => $this->access_level instanceof \BackedEnum ? $this->access_level->value : $this->access_level,
             'downloads_count' => $this->downloads_count ?? 0,
             'download_url' => url("/api/v1/documents/{$this->id}/download"),
             'preview_url' => url("/api/v1/documents/{$this->id}/preview"),

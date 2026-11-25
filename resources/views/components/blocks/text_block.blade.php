@@ -13,14 +13,15 @@
 @endphp
 
 @if(!empty($body))
+    @php $safeBody = sanitize_html($body); @endphp
     @if($inSection)
         <div class="w-full {{ $rounded }} {{ $align }} {{ $cardStyle }} prose prose-slate max-w-none text-on-surface font-body-md leading-relaxed break-words overflow-hidden">
-            {!! $body !!}
+            {!! $safeBody !!}
         </div>
     @else
         <section class="px-gutter-md sm:px-gutter-lg mx-auto w-full {{ $widthClass }} {{ $minHeight }} {{ $paddingY }}">
             <div class="w-full {{ $rounded }} {{ $align }} {{ $cardStyle }} prose prose-slate max-w-none text-on-surface font-body-md leading-relaxed break-words overflow-hidden">
-                {!! $body !!}
+                {!! $safeBody !!}
             </div>
         </section>
     @endif

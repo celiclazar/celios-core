@@ -3,14 +3,13 @@
 namespace Celios\Core\Filament\Pages;
 
 use BackedEnum;
+use Celios\Core\Filament\Traits\HasModuleToggle;
 use Celios\Core\Jobs\Developer\TestQueueJob;
-use Celios\Core\Services\ModuleManager;
 use Celios\Core\Services\Queue\QueueInspectorManager;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
-use Celios\Core\Filament\Traits\HasModuleToggle;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Artisan;
 

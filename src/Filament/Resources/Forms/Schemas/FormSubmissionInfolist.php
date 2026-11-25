@@ -61,7 +61,7 @@ class FormSubmissionInfolist
                             ->valueLabel(__('forms.submission_details'))
                             ->getStateUsing(function (FormSubmission $record) {
                                 $data = $record->data ?? [];
-                                $fields = $record->form?->fields ?? [];
+                                $fields = $record->form->fields ?? [];
                                 $locale = app()->getLocale();
 
                                 $formatted = [];
@@ -139,7 +139,7 @@ class FormSubmissionInfolist
                                         default => '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-gray-100 text-gray-800">'.e(str($act->description)->headline()).'</span>',
                                     };
 
-                                    $causerName = $act->causer ? $act->causer->name : __('fields.system');
+                                    $causerName = (string) ($act->causer?->getAttribute('name') ?? __('fields.system'));
                                     $dateStr = $act->created_at->format('d.m.Y H:i:s');
 
                                     $html .= sprintf(

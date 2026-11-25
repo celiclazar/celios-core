@@ -2,10 +2,12 @@
 
 namespace Celios\Core\Http\Controllers;
 
+use Celios\Core\Models\CmsSlug;
 use Celios\Core\Models\Document;
 use Celios\Core\Models\DocumentCategory;
 use Celios\Core\Models\DocumentDownloadLog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 class DocumentController extends Controller
@@ -45,13 +47,22 @@ class DocumentController extends Controller
     {
         $locale = $this->resolveLocale($locale);
 
-        $category = DocumentCategory::query()
-            ->active()
-            ->where(function ($q) use ($category_slug, $locale) {
-                $q->where("slug->{$locale}", $category_slug)
-                    ->orWhere('slug->'.config('locales.default', 'sr'), $category_slug);
-            })
-            ->firstOrFail();
+        $defaultLocale = config('locales.default', 'sr');
+        $indexedCat = CmsSlug::resolveModelId(DocumentCategory::class, $category_slug, $locale, [$defaultLocale]);
+
+        $category = $indexedCat !== null
+            ? DocumentCategory::query()->active()->whereKey($indexedCat['id'])->first()
+            : null;
+
+        if (! $category) {
+            $category = DocumentCategory::query()
+                ->active()
+                ->where(function ($q) use ($category_slug, $locale, $defaultLocale) {
+                    $q->where("slug->{$locale}", $category_slug)
+                        ->orWhere("slug->{$defaultLocale}", $category_slug);
+                })
+                ->firstOrFail();
+        }
 
         // If category is marked internal, ensure user has access
         if ($category->is_internal) {
@@ -92,13 +103,22 @@ class DocumentController extends Controller
 
         $locale = $this->resolveLocale($locale);
 
-        $document = Document::query()
-            ->published()
-            ->where(function ($q) use ($slug, $locale) {
-                $q->where("slug->{$locale}", $slug)
-                    ->orWhere('slug->'.config('locales.default', 'sr'), $slug);
-            })
-            ->firstOrFail();
+        $defaultLocale = config('locales.default', 'sr');
+        $indexedDoc = CmsSlug::resolveModelId(Document::class, (string) $slug, $locale, [$defaultLocale]);
+
+        $document = $indexedDoc !== null
+            ? Document::query()->published()->whereKey($indexedDoc['id'])->first()
+            : null;
+
+        if (! $document) {
+            $document = Document::query()
+                ->published()
+                ->where(function ($q) use ($slug, $locale, $defaultLocale) {
+                    $q->where("slug->{$locale}", $slug)
+                        ->orWhere("slug->{$defaultLocale}", $slug);
+                })
+                ->firstOrFail();
+        }
 
         $user = auth()->user();
         if (! $document->canAccess($user)) {
@@ -127,9 +147,11 @@ class DocumentController extends Controller
             'downloaded_at' => now(),
         ]);
 
-        $fileName = $document->file_name ?: basename($document->file_path);
+        $fileName = sanitize_header_filename($document->file_name ?: basename($document->file_path));
 
-        return $disk->download($document->file_path, $fileName);
+        return $disk->download($document->file_path, $fileName, [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function signedDownload(Request $request, Document $document)
@@ -159,9 +181,11 @@ class DocumentController extends Controller
             'downloaded_at' => now(),
         ]);
 
-        $fileName = $document->file_name ?: basename($document->file_path);
+        $fileName = sanitize_header_filename($document->file_name ?: basename($document->file_path));
 
-        return $disk->download($document->file_path, $fileName);
+        return $disk->download($document->file_path, $fileName, [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function preview(Request $request, ?string $locale = null, ?string $slug = null)
@@ -173,13 +197,22 @@ class DocumentController extends Controller
 
         $locale = $this->resolveLocale($locale);
 
-        $document = Document::query()
-            ->published()
-            ->where(function ($q) use ($slug, $locale) {
-                $q->where("slug->{$locale}", $slug)
-                    ->orWhere('slug->'.config('locales.default', 'sr'), $slug);
-            })
-            ->firstOrFail();
+        $defaultLocale = config('locales.default', 'sr');
+        $indexedDoc = CmsSlug::resolveModelId(Document::class, (string) $slug, $locale, [$defaultLocale]);
+
+        $document = $indexedDoc !== null
+            ? Document::query()->published()->whereKey($indexedDoc['id'])->first()
+            : null;
+
+        if (! $document) {
+            $document = Document::query()
+                ->published()
+                ->where(function ($q) use ($slug, $locale, $defaultLocale) {
+                    $q->where("slug->{$locale}", $slug)
+                        ->orWhere("slug->{$defaultLocale}", $slug);
+                })
+                ->firstOrFail();
+        }
 
         $user = auth()->user();
         if (! $document->canAccess($user)) {
@@ -195,50 +228,72 @@ class DocumentController extends Controller
             abort(404, 'File not found');
         }
 
-        $fileName = $document->file_name ?: basename($document->file_path);
+        $fileName = sanitize_header_filename($document->file_name ?: basename($document->file_path));
 
-        return $disk->response($document->file_path, $fileName, [
-            'Content-Disposition' => 'inline; filename="'.$fileName.'"',
-        ]);
+        return $this->streamSafePreview($disk, $document->file_path, $fileName);
     }
 
     public function adminDownload(Request $request, int $id)
     {
         $user = auth()->user();
-        if (! $user || ! ($user->can('View:Document') || $user->hasRole(['super_admin', 'admin', 'panel_user']))) {
+        $document = Document::findOrFail($id);
+
+        if (! $user || ! Gate::forUser($user)->allows('view', $document)) {
             abort(403);
         }
 
-        $document = Document::findOrFail($id);
         $disk = Storage::disk('documents');
 
         if (! $disk->exists($document->file_path)) {
             abort(404, 'File not found');
         }
 
-        $fileName = $document->file_name ?: basename($document->file_path);
+        $fileName = sanitize_header_filename($document->file_name ?: basename($document->file_path));
 
-        return $disk->download($document->file_path, $fileName);
+        return $disk->download($document->file_path, $fileName, [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function adminPreview(Request $request, int $id)
     {
         $user = auth()->user();
-        if (! $user || ! ($user->can('View:Document') || $user->hasRole(['super_admin', 'admin', 'panel_user']))) {
+        $document = Document::findOrFail($id);
+
+        if (! $user || ! Gate::forUser($user)->allows('view', $document)) {
             abort(403);
         }
 
-        $document = Document::findOrFail($id);
         $disk = Storage::disk('documents');
 
         if (! $disk->exists($document->file_path)) {
             abort(404, 'File not found');
         }
 
-        $fileName = $document->file_name ?: basename($document->file_path);
+        $fileName = sanitize_header_filename($document->file_name ?: basename($document->file_path));
 
-        return $disk->response($document->file_path, $fileName, [
+        return $this->streamSafePreview($disk, $document->file_path, $fileName);
+    }
+
+    protected function streamSafePreview($disk, string $path, string $fileName)
+    {
+        $mime = null;
+        try {
+            $mime = $disk->mimeType($path);
+        } catch (\Throwable) {
+            $mime = null;
+        }
+
+        if (! is_safe_inline_preview_mime($mime)) {
+            return $disk->download($path, $fileName, [
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
+        return $disk->response($path, $fileName, [
             'Content-Disposition' => 'inline; filename="'.$fileName.'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
         ]);
     }
 

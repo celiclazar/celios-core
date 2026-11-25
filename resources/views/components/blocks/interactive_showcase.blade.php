@@ -17,21 +17,21 @@
     $splitDesc = $get('split_desc', 'Svi blokovi poseduju direktne opcije konfiguracije kroz Filament panel: izmene margina, tipografskih razmera, relacija sa slikama iz biblioteke i SEO meta oznakama na nivou fragmenta.');
     $splitBtnText = $get('split_btn_text', 'Pogledaj Arhivu Radova');
     $splitProjectTitle = $get('split_project_title', 'Atelje Beograd • Monolit 24');
-    $splitImg = $data['split_image_url'] ?? 'https://lh3.googleusercontent.com/aida-public/AB6AXuDkf9ewQzU8QrKp-qRL56pWjwkvGuD7ubhnCzQG2lQ3cXK8OeVT2DiWye2s7qUBbEpzkdwuSKViMomNK6UMezxrtp0V39vILCEAlop2DbKYEqJhjp5zH41YDtd6mFFXMGXsdp7MhUTccnlIq819Veu-nQUBPgVw1lWsbzSPjVOsKqVbJF6iXKQhmc4fGdGIhNsaWVSfUgRTRzaL2HS4cv1TOla65PFv9nAEPAdAkskWyrbgn4Lmux9V';
+    $splitImg = $data['split_image_url'] ?? '';
 
     // Bento Tab
-    $bento1Title = $get('bento_1_title', 'Interaktivni Digitalni Arhiv');
-    $bento1Desc = $get('bento_1_desc', 'Strukturirana baza eksponata sa više od 4,000 unosa, asinhronim pretraživanjem i automatskim generisanjem OpenGraph slika.');
-    $bento1Img = $data['bento_1_image_url'] ?? 'https://lh3.googleusercontent.com/aida-public/AB6AXuBgPZGNZyyWgfr6P7GSDV7tl2GrapFX1nw2u_tHypcpspgbcZ7cXXyhWfwFkPOzgDJ10E_ECXgCihBN5WucWOorYScmJjV_ORJHQrGhm9g4cVHk1w14lK1OgZqYl6M_kCTa7yMuxAIHT_AMuGLYN1V-95dGLW52HftxK3siFl1V7uvSnFJEn4Q9fZOuRXA06WWKyQ7dI3NsP8kgNKV8Zv5cxsQjVnS3L4Da-uwr97ZCnOu3h3pFn0xh';
+    $bento1Title = $get('bento_1_title', '');
+    $bento1Desc = $get('bento_1_desc', '');
+    $bento1Img = $data['bento_1_image_url'] ?? '';
 
     // Case Studies Tab
-    $case1Title = $get('case_1_title', 'Nordic Furniture Lab — Digitalni Salon 2024');
-    $case1Desc = $get('case_1_desc', 'Kako smo postigli 300% brži odziv kataloga sa preko 1,200 3D modela koristeći Celios blokove.');
-    $case1Img = $data['case_1_image_url'] ?? 'https://lh3.googleusercontent.com/aida-public/AB6AXuDlIynnFgBMnTnaqqupl5wwvbzkGlFY-9ZPFJw3V-F0tVuEu3dgff_ECLLyurfGYcG0FRqQGv7i2zQD5LB3Wbn7OY6ceDL_PyhHGAmRWcQiR1exm15bvFPVhtm53ldv5cuExy3IhO7eMW81ixd3VkFlk9CukXirLsNLDk281T2foV93db1sySxIIVBJXwLzEuzhAeShK3rp9ILkiorP91QMkV_A0Vx8vDkUDMqD56-MqGuHQXIzxMJJ';
+    $case1Title = $get('case_1_title', '');
+    $case1Desc = $get('case_1_desc', '');
+    $case1Img = $data['case_1_image_url'] ?? '';
 
-    $case2Title = $get('case_2_title', 'Kvantum Branding Hub — Multi-tenant sajt');
-    $case2Desc = $get('case_2_desc', 'Jedinstvena CMS instanca koja u realnom vremenu opslužuje 6 nezavisnih portfolio domena.');
-    $case2Img = $data['case_2_image_url'] ?? 'https://lh3.googleusercontent.com/aida-public/AB6AXuAPgH8jA1mFcORzMpMwVjE_Hrc4c2bY62pDD2tjTxmRJPajDsbiRtUJX_kuw0bPWe72862DGNwQxE-0WXeTpEUserPwCLTYob1DRbKt1Vz6RcuRd-gjzyCL4UtA8xgiIgUr0P5Rzre6n_YAKbn7su0ayJj1Lf7ChkvPgKSbaOnRRGa7B-MhuwEcw4bYv5oXaNHCuI0rvbEtCDgs3gWAzPEBf7oI9PVDbO42v8O1gvm6a1YhwBlqHv83';
+    $case2Title = $get('case_2_title', '');
+    $case2Desc = $get('case_2_desc', '');
+    $case2Img = $data['case_2_image_url'] ?? '';
 
     // Build dynamic langData array for client side tab preview language switching
     $langDataMap = [
@@ -74,22 +74,22 @@
 
         <!-- Interactive Layout Controls -->
         <div class="flex items-center gap-1.5 sm:gap-space-2 bg-surface-container-low p-1.5 rounded-xl border border-surface-container-high/60 shadow-sm overflow-x-auto max-w-full scrollbar-none">
-            <button class="layout-tab-btn px-2.5 sm:px-space-3 py-1.5 rounded-lg text-label-xs sm:text-label-sm font-semibold transition-all bg-surface-container-lowest text-on-surface shadow-sm shrink-0" id="btn-tab-split" onclick="switchLayoutTab('split')">
+            <button type="button" data-showcase-tab="split" class="layout-tab-btn px-2.5 sm:px-space-3 py-1.5 rounded-lg text-label-xs sm:text-label-sm font-semibold transition-all bg-surface-container-lowest text-on-surface shadow-sm shrink-0" id="btn-tab-split">
                 Hero Minimal Split
             </button>
-            <button class="layout-tab-btn px-2.5 sm:px-space-3 py-1.5 rounded-lg text-label-xs sm:text-label-sm font-semibold transition-all text-on-surface-variant hover:text-on-surface shrink-0" id="btn-tab-bento" onclick="switchLayoutTab('bento')">
+            <button type="button" data-showcase-tab="bento" class="layout-tab-btn px-2.5 sm:px-space-3 py-1.5 rounded-lg text-label-xs sm:text-label-sm font-semibold transition-all text-on-surface-variant hover:text-on-surface shrink-0" id="btn-tab-bento">
                 Bento Portfolio Grid
             </button>
-            <button class="layout-tab-btn px-2.5 sm:px-space-3 py-1.5 rounded-lg text-label-xs sm:text-label-sm font-semibold transition-all text-on-surface-variant hover:text-on-surface shrink-0" id="btn-tab-case" onclick="switchLayoutTab('case')">
+            <button type="button" data-showcase-tab="case" class="layout-tab-btn px-2.5 sm:px-space-3 py-1.5 rounded-lg text-label-xs sm:text-label-sm font-semibold transition-all text-on-surface-variant hover:text-on-surface shrink-0" id="btn-tab-case">
                 Case Study Feed
             </button>
-            <button class="layout-tab-btn px-2.5 sm:px-space-3 py-1.5 rounded-lg text-label-xs sm:text-label-sm font-semibold transition-all text-on-surface-variant hover:text-on-surface shrink-0" id="btn-tab-widget" onclick="switchLayoutTab('widget')">
+            <button type="button" data-showcase-tab="widget" class="layout-tab-btn px-2.5 sm:px-space-3 py-1.5 rounded-lg text-label-xs sm:text-label-sm font-semibold transition-all text-on-surface-variant hover:text-on-surface shrink-0" id="btn-tab-widget">
                 Interactive Widget
             </button>
             <div class="h-5 w-px bg-outline-variant mx-1 shrink-0"></div>
             <div class="flex items-center bg-surface-container p-0.5 rounded-lg shrink-0">
-                <button class="px-space-2 py-0.5 rounded-md font-label-xs text-label-xs bg-surface-container-lowest text-on-surface font-semibold shadow-sm" id="lang-sr-btn" onclick="switchPreviewLang('sr')">SR</button>
-                <button class="px-space-2 py-0.5 rounded-md font-label-xs text-label-xs text-on-surface-variant font-semibold hover:text-on-surface" id="lang-en-btn" onclick="switchPreviewLang('en')">EN</button>
+                <button type="button" data-showcase-lang="sr" class="px-space-2 py-0.5 rounded-md font-label-xs text-label-xs bg-surface-container-lowest text-on-surface font-semibold shadow-sm" id="lang-sr-btn">SR</button>
+                <button type="button" data-showcase-lang="en" class="px-space-2 py-0.5 rounded-md font-label-xs text-label-xs text-on-surface-variant font-semibold hover:text-on-surface" id="lang-en-btn">EN</button>
             </div>
         </div>
     </div>
@@ -108,7 +108,7 @@
                     <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
                     Livewire Stream Sync
                 </span>
-                <button class="px-space-2.5 py-1 rounded bg-surface-container text-on-surface font-label-xs text-label-xs hover:bg-surface-container-high transition-colors cursor-pointer" onclick="randomizeThemeVariant()" type="button">
+                <button data-showcase-theme-randomize class="px-space-2.5 py-1 rounded bg-surface-container text-on-surface font-label-xs text-label-xs hover:bg-surface-container-high transition-colors cursor-pointer" type="button">
                     Promeni Šemu Akcenta
                 </button>
             </div>
@@ -192,9 +192,9 @@
                     <h4 class="text-base sm:text-lg text-on-surface font-semibold mt-1">Spreman za headless i hibridni rad</h4>
                     <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">REST i GraphQL krajnje tačke automatski generisane za svaki kreirani tip sadržaja.</p>
                 </div>
-                <button class="w-full sm:w-auto px-space-3 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-label-sm text-label-sm font-semibold shadow-sm hover:bg-surface-container transition-colors cursor-pointer text-center" onclick="alert('API dokumentacija: Swagger / OpenAPI 3.1 rute su aktivne.')">
-                    Pregled API-ja
-                </button>
+                <a href="{{ url('/docs/api') }}" class="w-full sm:w-auto px-space-3 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-label-sm text-label-sm font-semibold shadow-sm hover:bg-surface-container transition-colors text-center">
+                    API Docs
+                </a>
             </div>
         </div>
 
@@ -280,69 +280,72 @@
     </div>
 </section>
 
-<script>
-    const langData = @json($langDataMap);
+<script @nonce>
+    (function () {
+        const root = document.getElementById('modularni-blokovi');
+        if (!root) return;
+        const langData = @json($langDataMap);
 
-    function switchLayoutTab(tabName) {
-        const panels = document.querySelectorAll('.layout-panel');
-        panels.forEach(panel => panel.classList.add('hidden'));
+        function switchLayoutTab(tabName) {
+            root.querySelectorAll('.layout-panel').forEach(panel => panel.classList.add('hidden'));
+            root.querySelectorAll('.layout-tab-btn').forEach(btn => {
+                btn.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+                btn.classList.add('text-on-surface-variant');
+            });
 
-        const buttons = document.querySelectorAll('.layout-tab-btn');
-        buttons.forEach(btn => {
-            btn.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
-            btn.classList.add('text-on-surface-variant');
+            const activePanel = document.getElementById('layout-' + tabName);
+            if (activePanel) activePanel.classList.remove('hidden');
+
+            const activeBtn = document.getElementById('btn-tab-' + tabName);
+            if (activeBtn) {
+                activeBtn.classList.remove('text-on-surface-variant');
+                activeBtn.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+            }
+
+            const slugEl = document.getElementById('preview-slug');
+            if (slugEl) {
+                slugEl.innerText = tabName === 'split' ? 'hero-minimal-split' :
+                                   tabName === 'bento' ? 'bento-portfolio-grid' :
+                                   tabName === 'case'  ? 'case-study-feed' : 'interactive-widget';
+            }
+        }
+
+        function switchPreviewLang(lang) {
+            const srBtn = document.getElementById('lang-sr-btn');
+            const enBtn = document.getElementById('lang-en-btn');
+            const activeCls = 'px-space-2 py-0.5 rounded-md font-label-xs text-label-xs bg-surface-container-lowest text-on-surface font-semibold shadow-sm';
+            const inactiveCls = 'px-space-2 py-0.5 rounded-md font-label-xs text-label-xs text-on-surface-variant font-semibold hover:text-on-surface';
+
+            if (srBtn && enBtn) {
+                srBtn.className = lang === 'sr' ? activeCls : inactiveCls;
+                enBtn.className = lang === 'sr' ? inactiveCls : activeCls;
+            }
+
+            root.querySelectorAll('[data-lang-text-key]').forEach(el => {
+                const key = el.getAttribute('data-lang-text-key');
+                if (langData[lang] && langData[lang][key]) {
+                    el.innerText = langData[lang][key];
+                }
+            });
+        }
+
+        root.querySelectorAll('[data-showcase-tab]').forEach(btn => {
+            btn.addEventListener('click', () => switchLayoutTab(btn.getAttribute('data-showcase-tab')));
         });
-
-        const activePanel = document.getElementById('layout-' + tabName);
-        if (activePanel) {
-            activePanel.classList.remove('hidden');
-        }
-
-        const activeBtn = document.getElementById('btn-tab-' + tabName);
-        if (activeBtn) {
-            activeBtn.classList.remove('text-on-surface-variant');
-            activeBtn.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
-        }
-
-        const slugEl = document.getElementById('preview-slug');
-        if (slugEl) {
-            slugEl.innerText = tabName === 'split' ? 'hero-minimal-split' :
-                               tabName === 'bento' ? 'bento-portfolio-grid' :
-                               tabName === 'case'  ? 'case-study-feed' : 'interactive-widget';
-        }
-    }
-
-    function switchPreviewLang(lang) {
-        const srBtn = document.getElementById('lang-sr-btn');
-        const enBtn = document.getElementById('lang-en-btn');
-
-        if (lang === 'sr') {
-            if (srBtn) {
-                srBtn.className = "px-space-2 py-0.5 rounded-md font-label-xs text-label-xs bg-surface-container-lowest text-on-surface font-semibold shadow-sm";
-                enBtn.className = "px-space-2 py-0.5 rounded-md font-label-xs text-label-xs text-on-surface-variant font-semibold hover:text-on-surface";
-            }
-        } else {
-            if (srBtn) {
-                srBtn.className = "px-space-2 py-0.5 rounded-md font-label-xs text-label-xs text-on-surface-variant font-semibold hover:text-on-surface";
-                enBtn.className = "px-space-2 py-0.5 rounded-md font-label-xs text-label-xs bg-surface-container-lowest text-on-surface font-semibold shadow-sm";
-            }
-        }
-
-        document.querySelectorAll('[data-lang-text-key]').forEach(el => {
-            const key = el.getAttribute('data-lang-text-key');
-            if (langData[lang] && langData[lang][key]) {
-                el.innerText = langData[lang][key];
-            }
+        root.querySelectorAll('[data-showcase-lang]').forEach(btn => {
+            btn.addEventListener('click', () => switchPreviewLang(btn.getAttribute('data-showcase-lang')));
         });
-    }
-
-    function randomizeThemeVariant() {
-        const slug = document.getElementById('preview-slug');
-        if (slug) {
-            const themes = ['indigo-classic', 'slate-monolith', 'cobalt-sharp', 'minimalist-carbon'];
-            const pick = themes[Math.floor(Math.random() * themes.length)];
-            slug.innerText = slug.innerText.split('&theme=')[0] + '&theme=' + pick;
+        const randomizeBtn = root.querySelector('[data-showcase-theme-randomize]');
+        if (randomizeBtn) {
+            randomizeBtn.addEventListener('click', () => {
+                const slug = document.getElementById('preview-slug');
+                if (slug) {
+                    const themes = ['indigo-classic', 'slate-monolith', 'cobalt-sharp', 'minimalist-carbon'];
+                    const pick = themes[Math.floor(Math.random() * themes.length)];
+                    slug.innerText = slug.innerText.split('&theme=')[0] + '&theme=' + pick;
+                }
+            });
         }
-    }
+    })();
 </script>
 

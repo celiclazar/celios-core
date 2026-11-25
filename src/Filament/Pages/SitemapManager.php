@@ -2,6 +2,7 @@
 
 namespace Celios\Core\Filament\Pages;
 
+use Celios\Core\Filament\Traits\HasModuleToggle;
 use Celios\Core\Services\Sitemap\SitemapGenerator;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -10,7 +11,6 @@ use Filament\Tables;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
-use Celios\Core\Filament\Traits\HasModuleToggle;
 use Illuminate\Support\Collection;
 
 class SitemapManager extends Page implements HasTable

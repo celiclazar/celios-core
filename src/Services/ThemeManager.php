@@ -25,7 +25,7 @@ class ThemeManager
     public function __construct()
     {
         // 1. Always register the default built-in theme
-        $default = new DefaultTheme();
+        $default = new DefaultTheme;
         $this->register($default);
 
         // 2. Discover local themes from themes/ directory in app root
@@ -66,7 +66,7 @@ class ThemeManager
         $directories = File::directories($themesDir);
 
         foreach ($directories as $dir) {
-            if (File::exists($dir . '/theme.json')) {
+            if (File::exists($dir.'/theme.json')) {
                 try {
                     $theme = new JsonTheme($dir);
                     $this->register($theme);
@@ -102,7 +102,7 @@ class ThemeManager
         if (isset($this->registeredThemes[$activeId])) {
             $this->activeTheme = $this->registeredThemes[$activeId];
         } else {
-            $this->activeTheme = $this->registeredThemes['default'] ?? new DefaultTheme();
+            $this->activeTheme = $this->registeredThemes['default'] ?? new DefaultTheme;
         }
 
         return $this->activeTheme;

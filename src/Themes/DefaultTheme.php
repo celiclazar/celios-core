@@ -12,7 +12,7 @@ class DefaultTheme extends AbstractTheme
         $this->version = '1.0.0';
         $this->author = 'Celios Team';
         $this->path = dirname(__DIR__, 2);
-        $this->viewPath = $this->path . '/resources/views';
+        $this->viewPath = $this->path.'/resources/views';
         $this->menuLocations = [
             'primary' => 'Main Navigation (Header)',
             'footer' => 'Footer Navigation',

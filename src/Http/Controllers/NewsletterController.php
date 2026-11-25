@@ -105,16 +105,17 @@ class NewsletterController extends Controller
             $locale = null;
         }
 
-        if ($locale && in_array($locale, ['sr', 'en', 'it'])) {
+        $supportedLocales = function_exists('active_locale_codes')
+            ? active_locale_codes()
+            : array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano']));
+
+        if ($locale && in_array($locale, $supportedLocales, true)) {
             App::setLocale($locale);
         }
 
         $subscriber = NewsletterSubscriber::where('verification_token', $token)->first();
 
         if (! $subscriber) {
-            // Check if already verified
-            $alreadyActive = NewsletterSubscriber::where('status', 'active')->whereNull('verification_token')->exists();
-
             return view('newsletter.verified', [
                 'status' => 'already_or_invalid',
                 'message' => __('newsletter.verify_invalid_or_expired'),
@@ -140,7 +141,11 @@ class NewsletterController extends Controller
             $locale = null;
         }
 
-        if ($locale && in_array($locale, ['sr', 'en', 'it'])) {
+        $supportedLocales = function_exists('active_locale_codes')
+            ? active_locale_codes()
+            : array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano']));
+
+        if ($locale && in_array($locale, $supportedLocales, true)) {
             App::setLocale($locale);
         }
 
@@ -221,20 +226,26 @@ class NewsletterController extends Controller
             }
         }
 
-        if (empty($target) || ! filter_var($target, FILTER_VALIDATE_URL)) {
+        if (empty($target) || ! is_string($target) || ! filter_var($target, FILTER_VALIDATE_URL)) {
             return redirect()->to('/');
         }
 
-        // Open redirect mitigation: validate target host against allowlist
-        $targetHost = strtolower((string) parse_url($target, PHP_URL_HOST));
-        $appHost = strtolower((string) parse_url(config('app.url', 'http://localhost'), PHP_URL_HOST));
+        // Open redirect mitigation: restrict scheme to http/https and validate target host against allowlist
+        $scheme = strtolower((string) parse_url($target, PHP_URL_SCHEME));
+        if (! in_array($scheme, ['http', 'https'], true)) {
+            return redirect()->to('/');
+        }
 
-        $allowedHosts = array_filter(array_merge(
-            [$appHost, 'localhost', '127.0.0.1'],
-            (array) config('newsletter.allowed_redirect_hosts', [])
+        $targetHost = strtolower((string) parse_url($target, PHP_URL_HOST));
+        $appHost = strtolower((string) parse_url((string) config('app.url', 'http://localhost'), PHP_URL_HOST));
+        $devHosts = app()->environment(['local', 'testing']) ? ['localhost', '127.0.0.1'] : [];
+
+        $allowedHosts = array_filter(array_map(
+            static fn ($h): string => strtolower(trim((string) $h)),
+            array_merge([$appHost], $devHosts, (array) config('newsletter.allowed_redirect_hosts', []))
         ));
 
-        if (! in_array($targetHost, $allowedHosts, true)) {
+        if ($targetHost === '' || ! in_array($targetHost, $allowedHosts, true)) {
             return redirect()->to('/');
         }
 

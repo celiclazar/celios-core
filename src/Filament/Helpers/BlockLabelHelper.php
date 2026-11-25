@@ -126,7 +126,11 @@ class BlockLabelHelper
             }
 
             // Fallback locales
-            foreach (['sr', 'en', 'it'] as $lang) {
+            $fallbackLocales = function_exists('active_locale_codes')
+                ? active_locale_codes()
+                : array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano']));
+
+            foreach ($fallbackLocales as $lang) {
                 if (isset($value[$lang])) {
                     $candidate = self::resolveStringValue($value[$lang]);
                     if ($candidate !== null) {

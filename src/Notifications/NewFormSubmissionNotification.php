@@ -8,6 +8,7 @@ use Filament\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification as FilamentNotification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -19,7 +20,7 @@ class NewFormSubmissionNotification extends Notification implements ShouldQueue
 
     public function via(object $notifiable): array
     {
-        if ($notifiable instanceof \Illuminate\Notifications\AnonymousNotifiable) {
+        if ($notifiable instanceof AnonymousNotifiable) {
             return ['mail'];
         }
 
@@ -38,7 +39,7 @@ class NewFormSubmissionNotification extends Notification implements ShouldQueue
             ->line(__('forms.form_title').': '.$formTitle);
 
         $data = $this->submission->data ?? [];
-        $fields = $form?->fields ?? [];
+        $fields = $form ? ($form->fields ?? []) : [];
 
         if (! empty($data['email']) && filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
             $mail->replyTo($data['email'], $data['name'] ?? null);

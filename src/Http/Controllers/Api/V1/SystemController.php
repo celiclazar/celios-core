@@ -16,6 +16,8 @@ class SystemController extends Controller
      */
     public function activities(Request $request): AnonymousResourceCollection
     {
+        $this->authorize('viewAny', Activity::class);
+
         $logName = $request->input('log_name');
         $perPage = min(max($request->integer('per_page', 20), 1), 50);
 

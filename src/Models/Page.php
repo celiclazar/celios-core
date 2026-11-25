@@ -5,6 +5,7 @@ namespace Celios\Core\Models;
 use Celios\Core\Enums\PageType;
 use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Traits\HasLocalizedDisplay;
+use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
@@ -12,7 +13,7 @@ use Spatie\Translatable\HasTranslations;
 
 class Page extends Model
 {
-    use HasLocalizedDisplay, HasTranslations;
+    use HasLocalizedDisplay, HasTranslations, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'title',
@@ -116,6 +117,9 @@ class Page extends Model
         });
     }
 
+    /**
+     * @return HasMany<PageRevision, $this>
+     */
     public function revisions(): HasMany
     {
         return $this->hasMany(PageRevision::class)->latest('id');
@@ -240,7 +244,7 @@ class Page extends Model
 
             if (is_array($attributes)) {
                 /** @var self $hydrated */
-                $hydrated = (new static)->newFromBuilder($attributes);
+                $hydrated = (new self)->newFromBuilder($attributes);
 
                 return $hydrated;
             }

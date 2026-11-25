@@ -3,6 +3,7 @@
 namespace Celios\Core\Filament\Traits;
 
 use Celios\Core\Services\ModuleManager;
+use Filament\Pages\Page;
 
 trait HasModuleToggle
 {
@@ -27,7 +28,7 @@ trait HasModuleToggle
         }
 
         // For Filament Pages (not Resources)
-        if (is_subclass_of(static::class, \Filament\Pages\Page::class)) {
+        if (is_subclass_of(static::class, Page::class)) {
             $baseName = class_basename(static::class);
             $permission = "View:{$baseName}";
             $legacyPermission = "page_{$baseName}";
@@ -60,7 +61,7 @@ trait HasModuleToggle
             return false;
         }
 
-        if (is_subclass_of(static::class, \Filament\Pages\Page::class)) {
+        if (is_subclass_of(static::class, Page::class)) {
             return static::canAccess() && parent::shouldRegisterNavigation();
         }
 

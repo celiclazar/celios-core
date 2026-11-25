@@ -57,10 +57,36 @@ class CategoryController extends Controller
     }
 
     /**
+     * List all blog categories including hidden (Admin).
+     */
+    public function adminIndex(Request $request): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Category::class);
+
+        $perPage = min(max($request->integer('per_page', 15), 1), 50);
+
+        return CategoryResource::collection(
+            Category::query()->withCount('posts')->orderBy('order')->paginate($perPage)->withQueryString()
+        );
+    }
+
+    /**
+     * Show any blog category (Admin).
+     */
+    public function adminShow(Category $category): CategoryResource
+    {
+        $this->authorize('view', $category);
+
+        return new CategoryResource($category->loadCount('posts'));
+    }
+
+    /**
      * Create a new blog category (Admin).
      */
     public function store(Request $request): CategoryResource
     {
+        $this->authorize('create', Category::class);
+
         $validated = $request->validate([
             'parent_id' => ['nullable', 'integer', 'exists:categories,id'],
             'title' => ['required', 'array'],
@@ -80,6 +106,8 @@ class CategoryController extends Controller
      */
     public function update(Request $request, Category $category): CategoryResource
     {
+        $this->authorize('update', $category);
+
         $validated = $request->validate([
             'parent_id' => ['nullable', 'integer', 'exists:categories,id'],
             'title' => ['sometimes', 'required', 'array'],
@@ -99,6 +127,8 @@ class CategoryController extends Controller
      */
     public function destroy(Category $category): JsonResponse
     {
+        $this->authorize('delete', $category);
+
         $category->delete();
 
         return response()->json([

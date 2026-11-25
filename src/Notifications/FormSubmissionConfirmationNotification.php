@@ -7,6 +7,8 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 
 class FormSubmissionConfirmationNotification extends Notification implements ShouldQueue
 {
@@ -29,7 +31,7 @@ class FormSubmissionConfirmationNotification extends Notification implements Sho
         $customBody = $form?->getTranslation('confirmation_email_body', $locale, true);
 
         $data = $this->submission->data ?? [];
-        $fields = $form?->fields ?? [];
+        $fields = $form ? ($form->fields ?? []) : [];
 
         $subject = filled($customSubject)
             ? str_replace('•', '-', $customSubject)
@@ -52,7 +54,7 @@ class FormSubmissionConfirmationNotification extends Notification implements Sho
 
         if (filled($customBody)) {
             $cleanBody = trim(strip_tags($customBody, '<strong><em><b><i><a><br>'));
-            $mail->line(new \Illuminate\Support\HtmlString($cleanBody));
+            $mail->line(new HtmlString($cleanBody));
         } else {
             $mail->line(__('forms.confirmation_email_default_body', ['form' => $formTitle]));
         }
@@ -76,7 +78,7 @@ class FormSubmissionConfirmationNotification extends Notification implements Sho
                 $val = implode(', ', $val);
             }
 
-            $mail->line("**{$label}**: ".\Illuminate\Support\Str::limit((string) $val, 120));
+            $mail->line("**{$label}**: ".Str::limit((string) $val, 120));
         }
 
         return $mail;

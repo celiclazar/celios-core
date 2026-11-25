@@ -1,4 +1,4 @@
-@inject('menuResolver', 'App\Services\MenuResolverService')
+@inject('menuResolver', 'Celios\Core\Services\MenuResolverService')
 
 @php
     // Fetch the menu assigned to the "primary" location in Celios Admin

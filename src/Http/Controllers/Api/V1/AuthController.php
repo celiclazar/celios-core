@@ -23,6 +23,12 @@ class AuthController extends Controller
      */
     public function register(Request $request): JsonResponse
     {
+        if (! config('security.api.allow_registration', true)) {
+            return response()->json([
+                'message' => 'Public account registration is disabled.',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
@@ -123,6 +129,9 @@ class AuthController extends Controller
                     'password' => Hash::make($request->string('password')),
                     'remember_token' => Str::random(60),
                 ])->save();
+
+                // Revoke all existing API tokens so compromised tokens cannot persist after reset
+                $user->tokens()->delete();
 
                 event(new PasswordReset($user));
             }

@@ -2,6 +2,7 @@
 
 namespace Celios\Core\Services\Security;
 
+use Celios\Core\Exceptions\MalwareDetectedException;
 use Illuminate\Http\UploadedFile;
 
 interface FileScannerInterface
@@ -9,10 +10,9 @@ interface FileScannerInterface
     /**
      * Scan an uploaded file or path for malware and viruses.
      *
-     * @param  UploadedFile|string  $file
      * @return bool True if clean
      *
-     * @throws \Celios\Core\Exceptions\MalwareDetectedException If malware/virus is detected.
+     * @throws MalwareDetectedException If malware/virus is detected.
      */
     public function scan(UploadedFile|string $file): bool;
 }

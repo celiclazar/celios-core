@@ -72,10 +72,36 @@ class DocumentCategoryController extends Controller
     }
 
     /**
+     * List all document categories including internal/inactive (Admin).
+     */
+    public function adminIndex(Request $request): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', DocumentCategory::class);
+
+        $perPage = min(max($request->integer('per_page', 15), 1), 50);
+
+        return DocumentCategoryResource::collection(
+            DocumentCategory::query()->withCount('documents')->orderBy('order')->paginate($perPage)->withQueryString()
+        );
+    }
+
+    /**
+     * Show any document category (Admin).
+     */
+    public function adminShow(DocumentCategory $documentCategory): DocumentCategoryResource
+    {
+        $this->authorize('view', $documentCategory);
+
+        return new DocumentCategoryResource($documentCategory->loadCount('documents'));
+    }
+
+    /**
      * Create a new document category (Admin).
      */
     public function store(Request $request): DocumentCategoryResource
     {
+        $this->authorize('create', DocumentCategory::class);
+
         $validated = $request->validate([
             'parent_id' => ['nullable', 'integer', 'exists:document_categories,id'],
             'title' => ['required', 'array'],
@@ -97,6 +123,8 @@ class DocumentCategoryController extends Controller
      */
     public function update(Request $request, DocumentCategory $documentCategory): DocumentCategoryResource
     {
+        $this->authorize('update', $documentCategory);
+
         $validated = $request->validate([
             'parent_id' => ['nullable', 'integer', 'exists:document_categories,id'],
             'title' => ['sometimes', 'required', 'array'],
@@ -118,6 +146,8 @@ class DocumentCategoryController extends Controller
      */
     public function destroy(DocumentCategory $documentCategory): JsonResponse
     {
+        $this->authorize('delete', $documentCategory);
+
         $documentCategory->delete();
 
         return response()->json([

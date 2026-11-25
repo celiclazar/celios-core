@@ -48,10 +48,32 @@ class MenuController extends Controller
     }
 
     /**
+     * List all navigation menus (Admin).
+     */
+    public function adminIndex(): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Menu::class);
+
+        return $this->index();
+    }
+
+    /**
+     * Show navigation menu details (Admin).
+     */
+    public function adminShow(Menu $menu): MenuResource
+    {
+        $this->authorize('view', $menu);
+
+        return new MenuResource($menu->loadCount('menuItems'));
+    }
+
+    /**
      * Create a new navigation menu (Admin).
      */
     public function store(Request $request): MenuResource
     {
+        $this->authorize('create', Menu::class);
+
         $validated = $request->validate([
             'key' => ['required', 'string', 'max:100', 'unique:menus,key'],
             'name' => ['required', 'string', 'max:255'],
@@ -70,6 +92,8 @@ class MenuController extends Controller
      */
     public function update(Request $request, Menu $menu): MenuResource
     {
+        $this->authorize('update', $menu);
+
         $validated = $request->validate([
             'key' => ['sometimes', 'required', 'string', 'max:100', Rule::unique('menus', 'key')->ignore($menu->id)],
             'name' => ['sometimes', 'required', 'string', 'max:255'],
@@ -90,6 +114,8 @@ class MenuController extends Controller
      */
     public function destroy(Menu $menu): JsonResponse
     {
+        $this->authorize('delete', $menu);
+
         $key = $menu->key;
         $menu->delete();
         $this->menuResolver->clearCache($key);
@@ -104,6 +130,8 @@ class MenuController extends Controller
      */
     public function storeItem(Request $request, Menu $menu): MenuItemResource
     {
+        $this->authorize('update', $menu);
+
         $validated = $request->validate([
             'parent_id' => ['nullable', 'integer', 'exists:menu_items,id'],
             'order' => ['integer'],
@@ -125,6 +153,7 @@ class MenuController extends Controller
      */
     public function updateItem(Request $request, Menu $menu, MenuItem $item): MenuItemResource
     {
+        $this->authorize('update', $menu);
         abort_unless($item->menu_id === $menu->id, 404);
 
         $validated = $request->validate([
@@ -148,6 +177,7 @@ class MenuController extends Controller
      */
     public function destroyItem(Menu $menu, MenuItem $item): JsonResponse
     {
+        $this->authorize('update', $menu);
         abort_unless($item->menu_id === $menu->id, 404);
 
         $item->delete();

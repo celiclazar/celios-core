@@ -24,7 +24,7 @@ class DocumentsTable
                 TextColumn::make('title')
                     ->label(__('fields.title'))
                     ->state(fn (Document $record): string => $record->getLocalizedTitle())
-                    ->description(fn (Document $record): ?string => $record->file_name)
+                    ->description(fn (Document $record): string => (string) $record->file_name)
                     ->searchable(),
 
                 TextColumn::make('category.title')

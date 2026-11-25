@@ -11,6 +11,9 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
+/**
+ * @property-read Schema $form
+ */
 class ManageModules extends Page
 {
     protected static ?string $slug = 'manage-modules';

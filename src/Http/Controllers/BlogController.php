@@ -3,6 +3,7 @@
 namespace Celios\Core\Http\Controllers;
 
 use Celios\Core\Models\Category;
+use Celios\Core\Models\CmsSlug;
 use Celios\Core\Models\Post;
 use Illuminate\Http\Request;
 
@@ -69,22 +70,24 @@ class BlogController extends Controller
         // Handle nested slug: e.g. "hrana/recepti" -> leaf slug "recepti"
         $slugSegments = explode('/', trim((string) $categorySlug, '/'));
         $leafSlug = end($slugSegments);
+        $fallbackLocales = array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano']));
 
-        $category = Category::query()
-            ->where("slug->{$locale}", $leafSlug)
-            ->first();
+        $category = null;
+        $indexed = CmsSlug::resolveModelId(Category::class, (string) $leafSlug, $locale, $fallbackLocales)
+            ?? CmsSlug::resolveModelId(Category::class, (string) $categorySlug, $locale, $fallbackLocales);
 
-        if (! $category) {
-            // Check full category_slug on current locale
-            $category = Category::query()
-                ->where("slug->{$locale}", $categorySlug)
-                ->first();
+        if ($indexed !== null) {
+            $category = Category::query()->visible()->whereKey($indexed['id'])->first();
         }
 
         if (! $category) {
-            // Check other locales fallback
-            foreach (config('locales.available', []) as $lang => $name) {
-                $category = Category::query()->where("slug->{$lang}", $leafSlug)->first();
+            $category = Category::query()->visible()->where("slug->{$locale}", $leafSlug)->first()
+                ?? Category::query()->visible()->where("slug->{$locale}", $categorySlug)->first();
+        }
+
+        if (! $category) {
+            foreach ($fallbackLocales as $lang) {
+                $category = Category::query()->visible()->where("slug->{$lang}", $leafSlug)->first();
                 if ($category) {
                     break;
                 }
@@ -135,15 +138,28 @@ class BlogController extends Controller
 
         $locale = $this->resolveLocale($locale);
 
-        $post = Post::query()
-            ->published()
-            ->where("slug->{$locale}", $slug)
-            ->with(['category', 'author', 'featuredImage'])
-            ->first();
+        $fallbackLocales = array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano']));
+
+        $post = null;
+        $indexed = CmsSlug::resolveModelId(Post::class, (string) $slug, $locale, $fallbackLocales);
+        if ($indexed !== null) {
+            $post = Post::query()
+                ->published()
+                ->whereKey($indexed['id'])
+                ->with(['category', 'author', 'featuredImage'])
+                ->first();
+        }
 
         if (! $post) {
-            // Check other locales fallback
-            foreach (config('locales.available', []) as $lang => $name) {
+            $post = Post::query()
+                ->published()
+                ->where("slug->{$locale}", $slug)
+                ->with(['category', 'author', 'featuredImage'])
+                ->first();
+        }
+
+        if (! $post) {
+            foreach ($fallbackLocales as $lang) {
                 $post = Post::query()->published()->where("slug->{$lang}", $slug)->with(['category', 'author', 'featuredImage'])->first();
                 if ($post) {
                     break;

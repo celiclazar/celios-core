@@ -1,4 +1,4 @@
-@inject('menuResolver', 'App\Services\MenuResolverService')
+@inject('menuResolver', 'Celios\Core\Services\MenuResolverService')
 
 @php
     $footerItems = $menuResolver->getMenuForLocation('footer') ?? [];

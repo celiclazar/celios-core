@@ -224,7 +224,7 @@ class RecentResourcesTableWidget extends Widget
 
         // Sort combined items by updated_at descending
         $sorted = $items->sortByDesc(function ($item) {
-            return $item['updated_at']?->timestamp ?? 0;
+            return isset($item['updated_at']) ? $item['updated_at']->timestamp : 0;
         })->values();
 
         // If no records exist in DB at all, use fallback mock items with clickable fallback URLs

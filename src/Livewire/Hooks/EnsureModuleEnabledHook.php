@@ -5,6 +5,7 @@ namespace Celios\Core\Livewire\Hooks;
 use Celios\Core\Services\ModuleManager;
 use Celios\Core\Services\Shield\CeliosShield;
 use Filament\Pages\Page as FilamentPage;
+use Filament\Resources\Pages\Page;
 use Livewire\ComponentHook;
 
 class EnsureModuleEnabledHook extends ComponentHook
@@ -26,8 +27,8 @@ class EnsureModuleEnabledHook extends ComponentHook
         }
 
         $componentClass = get_class($this->component);
-        $targetClass = method_exists($this->component, 'getResource')
-            ? $this->component::getResource()
+        $targetClass = is_subclass_of($componentClass, Page::class)
+            ? $componentClass::getResource()
             : $componentClass;
 
         if ($targetClass) {

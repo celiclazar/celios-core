@@ -320,20 +320,24 @@ class MenuResolverService
                 return $item->linkable->getUrl($locale);
             }
 
-            $defaultLocale = config('locales.default', 'sr');
-            $slug = $item->linkable->getTranslation('slug', $locale, false);
+            if (method_exists($item->linkable, 'getTranslation')) {
+                $defaultLocale = config('locales.default', 'sr');
+                $slug = $item->linkable->getTranslation('slug', $locale, false);
 
-            if (blank($slug)) {
-                $slug = $item->linkable->getTranslation('slug', $defaultLocale, false);
+                if (blank($slug)) {
+                    $slug = $item->linkable->getTranslation('slug', $defaultLocale, false);
+                }
+
+                if (blank($slug) || $slug === 'home') {
+                    return $locale === $defaultLocale ? url('/') : url("/{$locale}");
+                }
+
+                return $locale === $defaultLocale
+                    ? url('/'.ltrim($slug, '/'))
+                    : url("/{$locale}/".ltrim($slug, '/'));
             }
 
-            if (blank($slug) || $slug === 'home') {
-                return $locale === $defaultLocale ? url('/') : url("/{$locale}");
-            }
-
-            return $locale === $defaultLocale
-                ? url('/'.ltrim($slug, '/'))
-                : url("/{$locale}/".ltrim($slug, '/'));
+            return url("/{$locale}");
         }
 
         $customUrl = $item->getTranslation('custom_url', $locale, false);

@@ -23,7 +23,7 @@ class CreateMenu extends CreateRecord
         $themeManager = app(ThemeManager::class);
         $currentSetting = $themeManager->getLocationAssignments();
         $themeLocations = $themeManager->getMenuLocations();
-        $menuId = (int) $this->getRecord()->id;
+        $menuId = (int) $this->getRecord()->getKey();
 
         foreach ($themeLocations as $locKey => $locLabel) {
             if (in_array($locKey, $locations, true)) {

@@ -147,7 +147,7 @@ class FailedJobsTableWidget extends TableWidget
                         ->requiresConfirmation()
                         ->action(function (Collection $records) {
                             foreach ($records as $record) {
-                                Artisan::call('queue:forget', ['id' => $record->uuid]);
+                                Artisan::call('queue:forget', ['id' => $record->getAttribute('uuid')]);
                             }
                             Notification::make()
                                 ->title(count($records).' failed jobs deleted')

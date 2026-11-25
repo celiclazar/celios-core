@@ -107,7 +107,6 @@ return [
         '/register*',
         '/forgot-password*',
         '/reset-password*',
-        '/welcome-inertia*',
     ],
 
     /*

@@ -2,6 +2,8 @@
 
 namespace Celios\Core;
 
+use BezhanSalleh\LanguageSwitch\Http\Middleware\SwitchLanguageLocale;
+use BezhanSalleh\LanguageSwitch\LanguageSwitch;
 use Celios\Core\Console\Commands\CeliosAssetsCommand;
 use Celios\Core\Console\Commands\GenerateSitemapCommand;
 use Celios\Core\Console\Commands\InstallCeliosCommand;
@@ -11,14 +13,75 @@ use Celios\Core\Console\Commands\UpdateCeliosCommand;
 use Celios\Core\Enums\DocumentAccessLevel;
 use Celios\Core\Enums\PageType;
 use Celios\Core\Filament\Traits\HasModuleToggle;
+use Celios\Core\Http\Middleware\AdminAccess;
+use Celios\Core\Http\Middleware\ApiLocalizationMiddleware;
+use Celios\Core\Http\Middleware\EnsureModuleEnabled;
+use Celios\Core\Http\Middleware\LocalizationMiddleware;
+use Celios\Core\Http\Middleware\SecurityHeadersMiddleware;
+use Celios\Core\Listeners\SecurityEventSubscriber;
+use Celios\Core\Livewire\Hooks\EnsureModuleEnabledHook;
+use Celios\Core\Models\Category;
+use Celios\Core\Models\Document;
+use Celios\Core\Models\DocumentCategory;
+use Celios\Core\Models\Form;
+use Celios\Core\Models\FormSubmission;
+use Celios\Core\Models\Menu;
+use Celios\Core\Models\NewsletterCampaign;
+use Celios\Core\Models\NewsletterSubscriber;
+use Celios\Core\Models\Page;
+use Celios\Core\Models\Post;
+use Celios\Core\Models\Section;
+use Celios\Core\Models\Setting;
+use Celios\Core\Models\User;
+use Celios\Core\Observers\SitemapObserver;
+use Celios\Core\Policies\ActivityPolicy;
+use Celios\Core\Policies\CategoryPolicy;
+use Celios\Core\Policies\DocumentCategoryPolicy;
+use Celios\Core\Policies\DocumentPolicy;
+use Celios\Core\Policies\FormPolicy;
+use Celios\Core\Policies\FormSubmissionPolicy;
+use Celios\Core\Policies\MenuPolicy;
+use Celios\Core\Policies\NewsletterCampaignPolicy;
+use Celios\Core\Policies\NewsletterSubscriberPolicy;
+use Celios\Core\Policies\PagePolicy;
+use Celios\Core\Policies\PostPolicy;
+use Celios\Core\Policies\RolePolicy;
+use Celios\Core\Policies\SectionPolicy;
+use Celios\Core\Policies\UserPolicy;
 use Celios\Core\Providers\ModuleServiceProvider;
 use Celios\Core\Services\ModuleManager;
+use Celios\Core\Services\Security\CaptchaService;
+use Celios\Core\Services\Security\ClamAvFileScanner;
+use Celios\Core\Services\Security\FileScannerInterface;
+use Celios\Core\Services\Security\NullFileScanner;
+use Celios\Core\Services\Shield\CeliosShield;
+use Celios\Core\Services\ThemeInstallerService;
+use Celios\Core\Services\ThemeManager;
 use Celios\Core\Support\Assets\CeliosAssets;
 use Celios\Core\Support\Assets\CssGenerator;
 use Celios\Core\Support\Themes\ThemePaletteRegistry;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
+use Spatie\Activitylog\Models\Activity;
+use Spatie\CpuLoadHealthCheck\CpuLoadCheck;
+use Spatie\Health\Checks\Checks\DatabaseCheck;
+use Spatie\Health\Checks\Checks\DebugModeCheck;
+use Spatie\Health\Checks\Checks\EnvironmentCheck;
+use Spatie\Health\Checks\Checks\PingCheck;
+use Spatie\Health\Checks\Checks\UsedDiskSpaceCheck;
+use Spatie\Health\Facades\Health;
+use Spatie\Permission\Middleware\PermissionMiddleware;
+use Spatie\Permission\Middleware\RoleMiddleware;
+use Spatie\Permission\Models\Role;
 
 class CeliosServiceProvider extends ServiceProvider
 {
@@ -32,8 +95,7 @@ class CeliosServiceProvider extends ServiceProvider
         });
 
         // Register Celios Shield (with dynamic module discovery filter)
-        $this->app->scoped('filament-shield', fn (): \Celios\Core\Services\Shield\CeliosShield => new \Celios\Core\Services\Shield\CeliosShield);
-
+        $this->app->scoped('filament-shield', fn (): CeliosShield => new CeliosShield);
 
         // Asset & Theme Palette registries (packages register styles and palettes here)
         $this->app->singleton(ThemePaletteRegistry::class);
@@ -63,28 +125,53 @@ class CeliosServiceProvider extends ServiceProvider
             $this->mergeConfigFrom(__DIR__.'/../config/security.php', 'security');
         }
 
+        // Ensure private storage disks required by core features always exist even in minimal starter installs
+        if (! config('filesystems.disks.documents')) {
+            config([
+                'filesystems.disks.documents' => [
+                    'driver' => 'local',
+                    'root' => storage_path('app/private/documents'),
+                    'serve' => false,
+                    'throw' => false,
+                    'report' => false,
+                ],
+            ]);
+        }
+
+        if (! config('filesystems.disks.submissions')) {
+            config([
+                'filesystems.disks.submissions' => [
+                    'driver' => 'local',
+                    'root' => storage_path('app/private/submissions'),
+                    'serve' => false,
+                    'throw' => false,
+                    'report' => false,
+                ],
+            ]);
+        }
+
         // Ensure Livewire payload nesting depth accommodates nested Filament section/column builders
         if ((int) config('livewire.payload.max_nesting_depth', 10) < 30) {
             config(['livewire.payload.max_nesting_depth' => 30]);
         }
 
         // Register Security Services
-        $this->app->singleton(\Celios\Core\Services\Security\CaptchaService::class);
+        $this->app->singleton(CaptchaService::class);
         $this->app->bind(
-            \Celios\Core\Services\Security\FileScannerInterface::class,
+            FileScannerInterface::class,
             function () {
                 $driver = config('security.scanner.driver', 'null');
 
                 return match ($driver) {
-                    'clamav' => new \Celios\Core\Services\Security\ClamAvFileScanner,
-                    default => new \Celios\Core\Services\Security\NullFileScanner,
+                    'clamav' => new ClamAvFileScanner,
+                    default => new NullFileScanner,
                 };
             }
         );
 
         // Register Theme Engine Services
-        $this->app->singleton(\Celios\Core\Services\ThemeManager::class);
-        $this->app->singleton(\Celios\Core\Services\ThemeInstallerService::class);
+        $this->app->singleton(ThemeManager::class);
+        $this->app->singleton(ThemeInstallerService::class);
 
         // 2. Load Core helpers
         if (file_exists(__DIR__.'/Helpers/settings.php')) {
@@ -178,7 +265,7 @@ class CeliosServiceProvider extends ServiceProvider
         }
 
         // 2b. Boot Active Custom Theme (Prepends Theme View Path to Cascade)
-        $this->app->make(\Celios\Core\Services\ThemeManager::class)->boot();
+        $this->app->make(ThemeManager::class)->boot();
 
         // 3. Load Core Translations
         if (is_dir(__DIR__.'/../lang')) {
@@ -189,17 +276,44 @@ class CeliosServiceProvider extends ServiceProvider
             }
         }
 
-        // 3b. Register Core Middleware Aliases
+        // 3b. Register Core Middleware Aliases & Ensure Core Web/API Middleware + CSRF Exemptions
         $router = $this->app['router'];
-        $router->aliasMiddleware('module', \Celios\Core\Http\Middleware\EnsureModuleEnabled::class);
-        $router->aliasMiddleware('admin.access', \Celios\Core\Http\Middleware\AdminAccess::class);
-        if (class_exists(\Spatie\Permission\Middleware\RoleMiddleware::class)) {
-            $router->aliasMiddleware('role', \Spatie\Permission\Middleware\RoleMiddleware::class);
-            $router->aliasMiddleware('permission', \Spatie\Permission\Middleware\PermissionMiddleware::class);
+        $router->aliasMiddleware('module', EnsureModuleEnabled::class);
+        $router->aliasMiddleware('admin.access', AdminAccess::class);
+        if (class_exists(RoleMiddleware::class)) {
+            $router->aliasMiddleware('role', RoleMiddleware::class);
+            $router->aliasMiddleware('permission', PermissionMiddleware::class);
         }
 
-        if (class_exists(\Livewire\Livewire::class)) {
-            \Livewire\Livewire::componentHook(\Celios\Core\Livewire\Hooks\EnsureModuleEnabledHook::class);
+        $middlewareGroups = $router->getMiddlewareGroups();
+        if (! in_array(LocalizationMiddleware::class, $middlewareGroups['web'] ?? [], true)) {
+            $router->pushMiddlewareToGroup('web', LocalizationMiddleware::class);
+        }
+        if (! in_array(SecurityHeadersMiddleware::class, $middlewareGroups['web'] ?? [], true)) {
+            $router->pushMiddlewareToGroup('web', SecurityHeadersMiddleware::class);
+        }
+        if (! in_array(ApiLocalizationMiddleware::class, $middlewareGroups['api'] ?? [], true)) {
+            $router->pushMiddlewareToGroup('api', ApiLocalizationMiddleware::class);
+        }
+        if (! in_array(SecurityHeadersMiddleware::class, $middlewareGroups['api'] ?? [], true)) {
+            $router->pushMiddlewareToGroup('api', SecurityHeadersMiddleware::class);
+        }
+
+        if (class_exists(PreventRequestForgery::class)) {
+            PreventRequestForgery::except([
+                'payments/webhook/*',
+                'newsletter/unsubscribe-rfc/*',
+            ]);
+        }
+        if (class_exists(VerifyCsrfToken::class)) {
+            VerifyCsrfToken::except([
+                'payments/webhook/*',
+                'newsletter/unsubscribe-rfc/*',
+            ]);
+        }
+
+        if (class_exists(Livewire::class)) {
+            Livewire::componentHook(EnsureModuleEnabledHook::class);
         }
 
         // 4. Load Core API Routes
@@ -216,16 +330,20 @@ class CeliosServiceProvider extends ServiceProvider
         }
 
         // 6. Superadmin Gate Authorization & Core Policies
-        Gate::policy(\Spatie\Permission\Models\Role::class, \Celios\Core\Policies\RolePolicy::class);
-        Gate::policy(\Celios\Core\Models\User::class, \Celios\Core\Policies\UserPolicy::class);
-        Gate::policy(\Celios\Core\Models\Section::class, \Celios\Core\Policies\SectionPolicy::class);
-        Gate::policy(\Celios\Core\Models\Post::class, \Celios\Core\Policies\PostPolicy::class);
-        Gate::policy(\Celios\Core\Models\Page::class, \Celios\Core\Policies\PagePolicy::class);
-        Gate::policy(\Celios\Core\Models\Category::class, \Celios\Core\Policies\CategoryPolicy::class);
-        Gate::policy(\Celios\Core\Models\Menu::class, \Celios\Core\Policies\MenuPolicy::class);
-        Gate::policy(\Celios\Core\Models\NewsletterCampaign::class, \Celios\Core\Policies\NewsletterCampaignPolicy::class);
-        Gate::policy(\Celios\Core\Models\NewsletterSubscriber::class, \Celios\Core\Policies\NewsletterSubscriberPolicy::class);
-        Gate::policy(\Spatie\Activitylog\Models\Activity::class, \Celios\Core\Policies\ActivityPolicy::class);
+        Gate::policy(Role::class, RolePolicy::class);
+        Gate::policy(User::class, UserPolicy::class);
+        Gate::policy(Section::class, SectionPolicy::class);
+        Gate::policy(Post::class, PostPolicy::class);
+        Gate::policy(Page::class, PagePolicy::class);
+        Gate::policy(Category::class, CategoryPolicy::class);
+        Gate::policy(Menu::class, MenuPolicy::class);
+        Gate::policy(Document::class, DocumentPolicy::class);
+        Gate::policy(DocumentCategory::class, DocumentCategoryPolicy::class);
+        Gate::policy(Form::class, FormPolicy::class);
+        Gate::policy(FormSubmission::class, FormSubmissionPolicy::class);
+        Gate::policy(NewsletterCampaign::class, NewsletterCampaignPolicy::class);
+        Gate::policy(NewsletterSubscriber::class, NewsletterSubscriberPolicy::class);
+        Gate::policy(Activity::class, ActivityPolicy::class);
 
         Gate::before(function ($user, $ability) {
             if (is_object($user) && method_exists($user, 'hasRole')) {
@@ -236,28 +354,33 @@ class CeliosServiceProvider extends ServiceProvider
         });
 
         // 7. Security Event Auditing Subscriber
-        \Illuminate\Support\Facades\Event::subscribe(\Celios\Core\Listeners\SecurityEventSubscriber::class);
+        Event::subscribe(SecurityEventSubscriber::class);
 
         // 8. Security Rate Limiters
-        \Illuminate\Support\Facades\RateLimiter::for('api-login', function (\Illuminate\Http\Request $request) {
+        RateLimiter::for('api-login', function (Request $request) {
             $email = (string) $request->input('email');
-            return \Illuminate\Cache\RateLimiting\Limit::perMinute(5)->by($request->ip().'|'.strtolower($email));
+
+            return Limit::perMinute(5)->by($request->ip().'|'.strtolower($email));
         });
 
-        \Illuminate\Support\Facades\RateLimiter::for('form-submissions', function (\Illuminate\Http\Request $request) {
-            return \Illuminate\Cache\RateLimiting\Limit::perMinute(10)->by($request->ip());
+        RateLimiter::for('form-submissions', function (Request $request) {
+            return Limit::perMinute(10)->by($request->ip());
         });
 
-        \Illuminate\Support\Facades\RateLimiter::for('newsletter-subscribe', function (\Illuminate\Http\Request $request) {
-            return \Illuminate\Cache\RateLimiting\Limit::perMinute(5)->by($request->ip());
+        RateLimiter::for('newsletter-subscribe', function (Request $request) {
+            return Limit::perMinute(5)->by($request->ip());
         });
 
-        \Illuminate\Support\Facades\RateLimiter::for('passkeys-options', function (\Illuminate\Http\Request $request) {
-            return \Illuminate\Cache\RateLimiting\Limit::perMinute(20)->by($request->ip());
+        RateLimiter::for('passkeys-options', function (Request $request) {
+            return Limit::perMinute(20)->by($request->ip());
+        });
+
+        RateLimiter::for('payments-checkout', function (Request $request) {
+            return Limit::perMinute(10)->by($request->ip());
         });
 
         // 9. Blade Directives
-        \Illuminate\Support\Facades\Blade::directive('nonce', function () {
+        Blade::directive('nonce', function () {
             return '<?php echo app()->has("csp-nonce") ? \'nonce="\' . e(app("csp-nonce")) . \'"\' : ""; ?>';
         });
 
@@ -359,38 +482,38 @@ class CeliosServiceProvider extends ServiceProvider
 
     protected function registerHealthChecks(): void
     {
-        if (! config('celios.health.enabled', true) || ! class_exists(\Spatie\Health\Facades\Health::class)) {
+        if (! config('celios.health.enabled', true) || ! class_exists(Health::class)) {
             return;
         }
 
         $checks = [
-            \Spatie\Health\Checks\Checks\DatabaseCheck::new(),
-            \Spatie\Health\Checks\Checks\UsedDiskSpaceCheck::new()
+            DatabaseCheck::new(),
+            UsedDiskSpaceCheck::new()
                 ->warnWhenUsedSpaceIsAbovePercentage((int) config('celios.health.disk_warn_percentage', 70))
                 ->failWhenUsedSpaceIsAbovePercentage((int) config('celios.health.disk_fail_percentage', 90)),
-            \Spatie\Health\Checks\Checks\DebugModeCheck::new(),
-            \Spatie\Health\Checks\Checks\EnvironmentCheck::new(),
+            DebugModeCheck::new(),
+            EnvironmentCheck::new(),
         ];
 
         if ($pingUrl = config('celios.health.ping_url')) {
-            $checks[] = \Spatie\Health\Checks\Checks\PingCheck::new()->url($pingUrl)->label('Internet Connection');
+            $checks[] = PingCheck::new()->url($pingUrl)->label('Internet Connection');
         }
 
-        if (class_exists(\Spatie\CpuLoadHealthCheck\CpuLoadCheck::class) && PHP_OS_FAMILY === 'Linux') {
-            $checks[] = \Spatie\CpuLoadHealthCheck\CpuLoadCheck::new()
+        if (class_exists(CpuLoadCheck::class) && PHP_OS_FAMILY === 'Linux') {
+            $checks[] = CpuLoadCheck::new()
                 ->failWhenLoadIsHigherInTheLast15Minutes((float) config('celios.health.cpu_load_max_15m', 2));
         }
 
-        \Spatie\Health\Facades\Health::checks($checks);
+        Health::checks($checks);
     }
 
     protected function configureLanguageSwitch(): void
     {
-        if (! class_exists(\BezhanSalleh\LanguageSwitch\LanguageSwitch::class)) {
+        if (! class_exists(LanguageSwitch::class)) {
             return;
         }
 
-        \BezhanSalleh\LanguageSwitch\LanguageSwitch::configureUsing(function (\BezhanSalleh\LanguageSwitch\LanguageSwitch $switch) {
+        LanguageSwitch::configureUsing(function (LanguageSwitch $switch) {
             $switch
                 ->locales(fn () => active_locale_codes())
                 ->labels(fn () => active_locales())
@@ -399,10 +522,10 @@ class CeliosServiceProvider extends ServiceProvider
 
         // Ensure Filament admin Livewire updates (/livewire/update) preserve the selected
         // LanguageSwitch locale instead of falling back to the default app/frontend locale.
-        if (class_exists(\Livewire\Livewire::class)
-            && class_exists(\BezhanSalleh\LanguageSwitch\Http\Middleware\SwitchLanguageLocale::class)) {
-            \Livewire\Livewire::addPersistentMiddleware([
-                \BezhanSalleh\LanguageSwitch\Http\Middleware\SwitchLanguageLocale::class,
+        if (class_exists(Livewire::class)
+            && class_exists(SwitchLanguageLocale::class)) {
+            Livewire::addPersistentMiddleware([
+                SwitchLanguageLocale::class,
             ]);
         }
     }
@@ -413,9 +536,9 @@ class CeliosServiceProvider extends ServiceProvider
             return;
         }
 
-        \Celios\Core\Models\Page::observe(\Celios\Core\Observers\SitemapObserver::class);
-        \Celios\Core\Models\Post::observe(\Celios\Core\Observers\SitemapObserver::class);
-        \Celios\Core\Models\Category::observe(\Celios\Core\Observers\SitemapObserver::class);
-        \Celios\Core\Models\Setting::observe(\Celios\Core\Observers\SitemapObserver::class);
+        Page::observe(SitemapObserver::class);
+        Post::observe(SitemapObserver::class);
+        Category::observe(SitemapObserver::class);
+        Setting::observe(SitemapObserver::class);
     }
 }

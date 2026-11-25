@@ -1,7 +1,9 @@
 <?php
 
+use Celios\Core\Models\Brand;
 use Celios\Core\Models\Setting;
 use Celios\Core\Services\ModuleManager;
+use Celios\Core\Support\Themes\ThemePaletteRegistry;
 use Illuminate\Support\Facades\Cache;
 
 if (! function_exists('setting')) {
@@ -51,9 +53,9 @@ if (! function_exists('module_enabled')) {
 }
 
 if (! function_exists('current_brand')) {
-    function current_brand(?string $domain = null): ?\Celios\Core\Models\Brand
+    function current_brand(?string $domain = null): ?Brand
     {
-        return \Celios\Core\Models\Brand::current($domain);
+        return Brand::current($domain);
     }
 }
 
@@ -79,7 +81,7 @@ if (! function_exists('active_locales')) {
                     return $filtered;
                 }
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // Fallback to all
         }
 
@@ -110,7 +112,7 @@ if (! function_exists('default_locale')) {
             if ($brand && ! empty($brand->default_locale)) {
                 return $brand->default_locale;
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // Fallback
         }
 
@@ -124,18 +126,16 @@ if (! function_exists('is_dark_frontend_theme')) {
      */
     function is_dark_frontend_theme(?string $theme = null): bool
     {
-        $theme ??= (string) setting('frontend_theme', \Celios\Core\Support\Themes\ThemePaletteRegistry::DEFAULT_THEME);
+        $theme ??= (string) setting('frontend_theme', ThemePaletteRegistry::DEFAULT_THEME);
 
         try {
-            if (app()->bound(\Celios\Core\Support\Themes\ThemePaletteRegistry::class)) {
-                return app(\Celios\Core\Support\Themes\ThemePaletteRegistry::class)->isFrontendDark($theme);
+            if (app()->bound(ThemePaletteRegistry::class)) {
+                return app(ThemePaletteRegistry::class)->isFrontendDark($theme);
             }
-        } catch (\Throwable) {
+        } catch (Throwable) {
             // Fallback during early boot / error pages without container bindings
         }
 
         return in_array($theme, ['modern-builder', 'midnight', 'obsidian'], true);
     }
 }
-
-

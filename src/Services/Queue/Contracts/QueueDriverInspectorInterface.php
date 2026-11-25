@@ -24,7 +24,7 @@ interface QueueDriverInspectorInterface
     /**
      * Get pending and reserved jobs from a queue.
      *
-     * @return Collection<int, array>
+     * @return Collection<int, array<string, mixed>>
      */
     public function getPendingJobs(string $queue = 'default', int $limit = 50): Collection;
 

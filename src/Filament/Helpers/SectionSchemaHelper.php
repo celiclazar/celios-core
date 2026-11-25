@@ -14,6 +14,7 @@ use Celios\Core\Filament\Blocks\StatsBlock;
 use Celios\Core\Filament\Blocks\TextBlock;
 use Celios\Core\Services\ModuleManager;
 use Filament\Forms\Components\Builder;
+use Filament\Forms\Components\Builder\Block;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -28,7 +29,7 @@ class SectionSchemaHelper
      */
     protected static array $customColumnBlocks = [];
 
-    public static function registerColumnBlock(\Filament\Forms\Components\Builder\Block $block): void
+    public static function registerColumnBlock(Block $block): void
     {
         static::$customColumnBlocks[] = $block;
     }

@@ -16,18 +16,17 @@ use Celios\Core\Filament\Resources\Forms\FormSubmissionResource;
 use Celios\Core\Filament\Resources\Newsletter\Campaigns\NewsletterCampaignResource;
 use Celios\Core\Filament\Resources\Newsletter\Subscribers\NewsletterSubscriberResource;
 use Celios\Core\Filament\Resources\Posts\PostResource;
-use Modules\Crm\Filament\Resources\Contacts\ContactResource;
-use Modules\Payment\Filament\Resources\PaymentGatewayResource;
-use Modules\Payment\Filament\Resources\PaymentResource;
 
 return [
+    'default_plan' => env('CMS_PLAN', 'enterprise'),
+
     /*
     |--------------------------------------------------------------------------
-    | Available CMS Modules
+    | Core CMS Modules
     |--------------------------------------------------------------------------
     |
-    | Define all modular features with their associated Filament resources,
-    | pages, and page builder blocks.
+    | Optional packages (Payment, CRM, Appointments, Visual Builder) self-register
+    | their module descriptors automatically via ModuleRegistry::registerModule().
     |
     */
     'modules' => [
@@ -86,16 +85,6 @@ return [
             ],
         ],
 
-        'payment' => [
-            'name' => 'Payment Processing',
-            'description' => 'Process online payments, manage gateways (Stripe, Bank Transfer), and view audit logs.',
-            'icon' => 'heroicon-o-credit-card',
-            'resources' => [
-                PaymentResource::class,
-                PaymentGatewayResource::class,
-            ],
-        ],
-
         'backups' => [
             'name' => 'System Backups',
             'description' => 'Create, monitor, and download automated database and file backups.',
@@ -122,47 +111,12 @@ return [
                 ActivityResource::class,
             ],
         ],
-
-        'crm' => [
-            'name' => 'CRM & Leads',
-            'description' => 'Manage customer leads, contact pipeline, interaction notes, and form-to-lead conversions.',
-            'icon' => 'heroicon-o-user-group',
-            'resources' => [
-                ContactResource::class,
-            ],
-        ],
-
-        'visual_builder' => [
-            'name' => 'Visual Page Designer (Vue 3 + Inertia)',
-            'description' => 'Interactive full-screen visual drag-and-drop page builder with live multi-device preview.',
-            'icon' => 'heroicon-o-paint-brush',
-        ],
-
-        'appointments' => [
-            'name' => 'Appointments & Bookings',
-            'description' => 'Schedule appointments, manage availability, calendar preview, and sync with Google Calendar.',
-            'icon' => 'heroicon-o-calendar-days',
-            'resources' => [
-                \Modules\Appointments\Filament\Resources\Appointments\AppointmentResource::class,
-                \Modules\Appointments\Filament\Resources\AppointmentTypes\AppointmentTypeResource::class,
-            ],
-            'pages' => [
-                \Modules\Appointments\Filament\Pages\AppointmentCalendarPage::class,
-                \Modules\Appointments\Filament\Pages\MySchedulePage::class,
-            ],
-            'blocks' => [
-                \Modules\Appointments\Filament\Blocks\AppointmentBookingBlock::class,
-            ],
-        ],
     ],
 
     /*
     |--------------------------------------------------------------------------
     | Pricing Plan Presets
     |--------------------------------------------------------------------------
-    |
-    | Define tiers that can be assigned to client sites in 1-click.
-    |
     */
     'plans' => [
         'starter' => [

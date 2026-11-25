@@ -22,26 +22,6 @@ class EditProfile extends BaseEditProfile
         return '5xl';
     }
 
-    public function schema(Schema $schema): Schema
-    {
-        return $schema
-            ->components([
-                Section::make('Personal Information')
-                    ->aside()
-                    ->components([
-                        ...$this->getProfileFormComponents(),
-                    ]),
-
-                Section::make('Update Password')
-                    ->description('Ensure your account is using a long, random password.')
-                    ->aside()
-                    ->components([
-                        $this->getPasswordComponent(),
-                        $this->getPasswordConfirmationComponent(),
-                    ]),
-            ]);
-    }
-
     public function form(Schema $schema): Schema
     {
         return $schema
@@ -82,26 +62,5 @@ class EditProfile extends BaseEditProfile
                         $this->getPasswordConfirmationFormComponent(),
                     ]),
             ]);
-    }
-
-    protected function getProfileFormComponents(): array
-    {
-        return [
-            TextInput::make('name')
-                ->required()
-                ->maxLength(255),
-            TextInput::make('username')
-                ->required()
-                ->unique(ignoreRecord: true)
-                ->maxLength(255),
-            TextInput::make('email')
-                ->email()
-                ->required()
-                ->unique(ignoreRecord: true)
-                ->maxLength(255),
-            TextInput::make('phone')
-                ->tel()
-                ->maxLength(20),
-        ];
     }
 }

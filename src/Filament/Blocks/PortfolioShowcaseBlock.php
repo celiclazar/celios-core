@@ -22,72 +22,67 @@ class PortfolioShowcaseBlock
                     ->tabs(
                         TranslatableTabs::make(fn ($lang) => [
                             TextInput::make("section_tag.{$lang}")
-                                ->label('Tag sekcije ('.strtoupper($lang).')')
-                                ->default('Realizovani Projekti'),
+                                ->label('Section Tag ('.strtoupper($lang).')'),
 
                             TextInput::make("section_title.{$lang}")
-                                ->label('Naslov sekcije ('.strtoupper($lang).')')
-                                ->required($lang === 'sr')
-                                ->default('Izrađeno u Celios CMS-u'),
+                                ->label('Section Title ('.strtoupper($lang).')')
+                                ->required($lang === default_locale()),
 
                             Textarea::make("section_desc.{$lang}")
-                                ->label('Opis sekcije ('.strtoupper($lang).')')
-                                ->rows(2)
-                                ->default('Odabrani digitalni prostori, portfoliji i publikacije lansirani na našoj platformi.'),
+                                ->label('Section Description ('.strtoupper($lang).')')
+                                ->rows(2),
 
                             TextInput::make("count_label.{$lang}")
-                                ->label('Oznaka broja projekata ('.strtoupper($lang).')')
-                                ->default('Prikazano: 4 od 28 projekata'),
+                                ->label('Project Count Badge ('.strtoupper($lang).')'),
                         ])
                     ),
 
                 Repeater::make('projects')
-                    ->label('Projekti u portfoliju')
+                    ->label('Portfolio Projects')
                     ->schema([
                         TextInput::make('image_url')
-                            ->label('URL slike projekta')
-                            ->default('https://lh3.googleusercontent.com/aida-public/AB6AXuCKpBc5Pvv1WS3DmXJljzhXspNg4afU4UIzaQAWGNSH62ErCfJNghI2WNVAE4g93YO0d1ZbSNRu0b-Uy81LbBj6EOGVbrIaBD6AXAyqCnkDFbB2fZwAYhOTeikhsnpvvzGEouSDa8Nn34wdOYdxak32Xl-IjLOF0Sh9VGn_GQZfrE-rhFcWrM--n6yKAd3UGfjW9I8alYLTh08xUT8Mj-0kXUCsHNH0cvtdbnlfOCNtptUuIMW3nx0S')
-                            ->required(),
+                            ->label('Project Image URL')
+                            ->placeholder('https://example.com/images/project.jpg')
+                            ->url(),
 
                         TextInput::make('client_year')
-                            ->label('Klijent i godina (npr. Studio Forma • 2024)')
-                            ->default('Studio Forma • 2024'),
+                            ->label('Client & Year')
+                            ->placeholder('Acme Corp • 2026'),
 
                         TextInput::make('category')
-                            ->label('Kategorija (npr. Arhitektura, Kultura, Fintech)')
-                            ->default('Arhitektura'),
+                            ->label('Category')
+                            ->placeholder('Architecture'),
 
                         TextInput::make('languages_badge')
-                            ->label('Oznaka jezika (npr. SR / EN)')
-                            ->default('SR / EN'),
+                            ->label('Languages Badge')
+                            ->placeholder('EN / SR'),
 
                         Tabs::make(fn () => __('blocks.translations'))
                             ->tabs(
                                 TranslatableTabs::make(fn ($lang) => [
                                     TextInput::make("title.{$lang}")
-                                        ->label('Naslov projekta ('.strtoupper($lang).')')
-                                        ->required($lang === 'sr'),
+                                        ->label('Project Title ('.strtoupper($lang).')')
+                                        ->required($lang === default_locale()),
 
                                     Textarea::make("description.{$lang}")
-                                        ->label('Kratak opis ('.strtoupper($lang).')')
+                                        ->label('Short Description ('.strtoupper($lang).')')
                                         ->rows(2),
 
                                     TextInput::make("case_study_note.{$lang}")
-                                        ->label('Poruka pri kliku na Case Study ('.strtoupper($lang).')')
-                                        ->default('100/100 Core Web Vitals i 0.2s prelaz stranica.'),
+                                        ->label('Case Study Note ('.strtoupper($lang).')'),
                                 ])
                             ),
 
                         TextInput::make('project_url')
-                            ->label('URL stranice projekta / Case Study (npr. /sr/studio-forma ili ostaviti za auto-generisanje)')
-                            ->placeholder('/sr/studio-forma'),
+                            ->label('Project / Case Study URL')
+                            ->placeholder('/en/case-study'),
 
                         TextInput::make('tags')
-                            ->label('Tehnološki tagovi (razdvojeni zarezom, npr: Laravel 11, Filament v3, Alpine.js)')
-                            ->default('Laravel 11, Filament v3, Alpine.js'),
+                            ->label('Tags (comma-separated)')
+                            ->placeholder('Laravel, Filament, Tailwind CSS'),
                     ])
                     ->collapsible()
-                    ->defaultItems(4),
+                    ->defaultItems(1),
             ]);
     }
 }

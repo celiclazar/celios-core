@@ -7,22 +7,22 @@
             ?? $default;
     };
 
-    $photoUrl = $data['photo_url'] ?? 'https://lh3.googleusercontent.com/aida/AEtjO1UU1cY31xFr14rSP0jI718ew9dhGfi6yJolDgQ_8AIxsjp2a3xkkN6yOKqbhVCLm0dflK0rbwxIw3y1Z866K6Nnu8E0eUQUC7wTrParVz4K6uNsjTNloRRLDvMJaFbG9Wtz3v1K-6UsZOdqx9YI109M5KZNCOMbqwQvnTCvlLhCE8WY-IO3670lKXgfkus3QJFiycEkhWCroXmDOw65fEE9MReqRXyrq_fuVbY9ijLVZRASocFv2L1cxg0';
-    $authorName = $data['author_name'] ?? 'Filip V.';
-    $authorRole = $data['author_role'] ?? 'Full-stack Developer & UI Arhitekta';
-    $authorLocation = $data['author_location'] ?? 'Beograd, Srbija • Remote & Consulting';
-    $authorEmail = $data['author_email'] ?? 'filip@celios.io';
+    $photoUrl = $data['photo_url'] ?? '';
+    $authorName = $data['author_name'] ?? '';
+    $authorRole = $data['author_role'] ?? '';
+    $authorLocation = $data['author_location'] ?? '';
+    $authorEmail = $data['author_email'] ?? '';
 
     $github = $data['github_url'] ?? '#';
     $linkedin = $data['linkedin_url'] ?? '#';
     $twitter = $data['twitter_url'] ?? '#';
 
-    $sectionTag = $get('section_tag', 'O Autoru & Motivacija');
-    $sectionHeading = $get('section_heading', 'Zašto sam napravio Celios CMS?');
-    $story1 = $get('story_paragraph_1', 'Kao full-stack inženjer i dizajner sa dugogodišnjim radom na custom web projektima, konstantno sam se susretao sa istom dilemom: WordPress je bio pretrpan nesigurnim dodacima i teškim za održavanje, dok su pure headless rešenja klijentima delovala previše apstraktno i hladno.');
-    $story2 = $get('story_paragraph_2', 'Celios CMS je rođen iz potrebe za čistom, beskompromisnom platformom. Spojio sam eleganciju i reaktivnost Filament v3 administracije sa robusnim Laravel backendom i čistim Tailwind komponentama. Rezultat je CMS u kome klijenti intuitivno uređuju višejezične sadržaje i slažu vizuelne blokove, a developeri imaju 100% čist Blade i PHP kod bez crnih kutija.');
+    $sectionTag = $get('section_tag', '');
+    $sectionHeading = $get('section_heading', '');
+    $story1 = $get('story_paragraph_1', '');
+    $story2 = $get('story_paragraph_2', '');
 
-    $rawStack = $data['tech_stack'] ?? 'Laravel 11, Filament v3, Tailwind CSS, Alpine.js, Livewire 3, PostgreSQL / Redis';
+    $rawStack = $data['tech_stack'] ?? '';
     $stack = is_string($rawStack) ? array_filter(array_map('trim', explode(',', $rawStack))) : (is_array($rawStack) ? $rawStack : []);
 
     $style = $data['style'] ?? [];
@@ -146,6 +146,6 @@
 
 @if(!empty($authorName))
 <script type="application/ld+json">
-{!! json_encode($schemaAuthor, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) !!}
+{!! json_encode($schemaAuthor, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_PRETTY_PRINT) !!}
 </script>
 @endif

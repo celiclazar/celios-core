@@ -3,6 +3,7 @@
 namespace Celios\Core\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 
@@ -223,7 +224,7 @@ class UpdateCeliosCommand extends Command
     /**
      * @param  array<int, string>  $arguments
      */
-    protected function runArtisanRaw(array $arguments): \Illuminate\Contracts\Process\ProcessResult
+    protected function runArtisanRaw(array $arguments): ProcessResult
     {
         $cmd = array_merge([PHP_BINARY, base_path('artisan')], $arguments);
 

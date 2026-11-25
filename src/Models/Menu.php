@@ -5,6 +5,7 @@ namespace Celios\Core\Models;
 use Celios\Core\Services\MenuResolverService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Menu extends Model
 {
@@ -21,7 +22,7 @@ class Menu extends Model
     {
         static::creating(function (Menu $menu) {
             if (blank($menu->key)) {
-                $baseKey = \Illuminate\Support\Str::slug($menu->name ?? 'menu', '_');
+                $baseKey = Str::slug($menu->name ?? 'menu', '_');
                 $baseKey = $baseKey ?: 'menu';
                 $key = $baseKey;
                 $counter = 1;
@@ -81,11 +82,17 @@ class Menu extends Model
         return $assigned;
     }
 
+    /**
+     * @return HasMany<MenuItem, $this>
+     */
     public function menuItems(): HasMany
     {
         return $this->hasMany(MenuItem::class)->orderBy('order');
     }
 
+    /**
+     * @return HasMany<MenuItem, $this>
+     */
     public function rootMenuItems(): HasMany
     {
         return $this->hasMany(MenuItem::class)

@@ -4,6 +4,7 @@ namespace Celios\Core\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
 
 class SecurityHeadersMiddleware
@@ -17,8 +18,8 @@ class SecurityHeadersMiddleware
         $nonce = base64_encode(random_bytes(16));
         app()->instance('csp-nonce', $nonce);
 
-        if (class_exists(\Illuminate\Support\Facades\Vite::class)) {
-            \Illuminate\Support\Facades\Vite::useCspNonce($nonce);
+        if (class_exists(Vite::class)) {
+            Vite::useCspNonce($nonce);
         }
 
         $response = $next($request);
@@ -32,16 +33,37 @@ class SecurityHeadersMiddleware
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
         }
 
-        // 2. Add Content-Security-Policy header if not already present
-        if (! $response->headers->has('Content-Security-Policy')) {
-            $useNonce = config('security.csp.enable_nonce', true) && ! $request->is('docs/*');
-            $nonceToken = $useNonce ? " 'nonce-{$nonce}'" : '';
+        // 2. Add Content-Security-Policy header if enabled and not already present
+        if (config('security.csp.enabled', true) && ! $response->headers->has('Content-Security-Policy')) {
+            $isAdminOrDocs = $request->is('admin', 'admin/*', 'livewire/*', 'docs/*');
+            $useNonce = config('security.csp.enable_nonce', true) && ! $isAdminOrDocs;
+
+            $trustedScripts = implode(' ', array_filter((array) config('security.csp.script_sources', [
+                'https://cdn.jsdelivr.net',
+                'https://challenges.cloudflare.com',
+                'https://www.google.com',
+                'https://www.gstatic.com',
+            ])));
+
+            $trustedStyles = implode(' ', array_filter((array) config('security.csp.style_sources', [
+                'https://fonts.googleapis.com',
+                'https://cdn.jsdelivr.net',
+            ])));
+
+            // Avoid combining nonce + unsafe-inline in the same directive (browsers ignore unsafe-inline when a nonce is present).
+            // Public pages use cryptographic nonces on scripts (with unsafe-eval only for Alpine expressions) and strict allowlisted hosts.
+            // Filament/Livewire admin panels require unsafe-inline for inline Livewire/Alpine attributes.
+            $scriptSrc = $useNonce
+                ? trim("script-src 'self' 'nonce-{$nonce}' 'unsafe-eval' {$trustedScripts}")
+                : trim("script-src 'self' 'unsafe-inline' 'unsafe-eval' {$trustedScripts}");
+
+            $styleSrc = trim("style-src 'self' 'unsafe-inline' {$trustedStyles}");
 
             $csp = [
                 "default-src 'self'",
-                "script-src 'self'{$nonceToken} 'unsafe-inline' 'unsafe-eval' https:",
-                "style-src 'self'{$nonceToken} 'unsafe-inline' https: https://fonts.googleapis.com",
-                "font-src 'self' data: https: https://fonts.gstatic.com",
+                $scriptSrc,
+                $styleSrc,
+                "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
                 "img-src 'self' data: https: blob:",
                 "connect-src 'self' https: wss:",
                 "frame-ancestors 'self'",

@@ -13,6 +13,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class FormSubmissionResource extends Resource
 {
@@ -116,7 +117,7 @@ class FormSubmissionResource extends Resource
         return __('forms.submission_single');
     }
 
-    public static function getRecordTitle(?\Illuminate\Database\Eloquent\Model $record): ?string
+    public static function getRecordTitle(?Model $record): ?string
     {
         return $record instanceof FormSubmission ? $record->displayTitle() : null;
     }

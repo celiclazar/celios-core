@@ -42,10 +42,36 @@ class SectionController extends Controller
     }
 
     /**
+     * List all sections including inactive (Admin).
+     */
+    public function adminIndex(Request $request): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Section::class);
+
+        $perPage = min(max($request->integer('per_page', 15), 1), 50);
+
+        return SectionResource::collection(
+            Section::query()->orderBy('name')->paginate($perPage)->withQueryString()
+        );
+    }
+
+    /**
+     * Show any reusable section (Admin).
+     */
+    public function adminShow(Section $section): SectionResource
+    {
+        $this->authorize('view', $section);
+
+        return new SectionResource($section);
+    }
+
+    /**
      * Create a new reusable section (Admin).
      */
     public function store(Request $request): SectionResource
     {
+        $this->authorize('create', Section::class);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['required', 'string', 'max:255', 'unique:sections,slug'],
@@ -67,6 +93,8 @@ class SectionController extends Controller
      */
     public function update(Request $request, Section $section): SectionResource
     {
+        $this->authorize('update', $section);
+
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'slug' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('sections', 'slug')->ignore($section->id)],
@@ -88,6 +116,8 @@ class SectionController extends Controller
      */
     public function destroy(Section $section): JsonResponse
     {
+        $this->authorize('delete', $section);
+
         $section->delete();
 
         return response()->json([

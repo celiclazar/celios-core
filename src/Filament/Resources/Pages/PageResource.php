@@ -13,6 +13,8 @@ use Celios\Core\Models\Page;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Model;
 
 class PageResource extends Resource
 {
@@ -43,7 +45,7 @@ class PageResource extends Resource
         return 'gray';
     }
 
-    public static function getRecordTitle(?\Illuminate\Database\Eloquent\Model $record): string|\Illuminate\Contracts\Support\Htmlable|null
+    public static function getRecordTitle(?Model $record): string|Htmlable|null
     {
         if (! $record instanceof Page) {
             return null;

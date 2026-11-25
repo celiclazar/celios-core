@@ -6,7 +6,25 @@ use Celios\Core\Http\Controllers\DocumentController;
 use Celios\Core\Http\Controllers\FormSubmissionController;
 use Celios\Core\Http\Controllers\NewsletterController;
 use Celios\Core\Http\Controllers\SitemapController;
+use Celios\Core\Http\Controllers\SocialAuthController;
+use Celios\Core\Models\Category;
 use Illuminate\Support\Facades\Route;
+
+$configuredLocales = array_keys(config('locales.available', [
+    'sr' => 'Srpski',
+    'en' => 'English',
+    'it' => 'Italiano',
+]));
+$localePattern = implode('|', array_map(
+    static fn (string $code): string => preg_quote($code, '/'),
+    array_filter($configuredLocales)
+)) ?: 'sr|en|it';
+
+$categoryPrefixes = Category::getRoutePrefixes();
+$categoryPrefixPattern = implode('|', array_map(
+    static fn (string $prefix): string => preg_quote($prefix, '/'),
+    array_unique(array_filter(array_values($categoryPrefixes)))
+)) ?: 'categories';
 
 // ==========================================
 // 1. LANGUAGE SWITCHER
@@ -26,45 +44,39 @@ Route::get('/language/{locale}', function ($locale) {
 // ==========================================
 // 2. BLOG
 // ==========================================
-Route::middleware('module:blog')->group(function () {
+Route::middleware('module:blog')->group(function () use ($localePattern, $categoryPrefixes, $categoryPrefixPattern) {
     Route::get('/{locale}/blog', [BlogController::class, 'index'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->name('blog.index.localized');
 
     Route::get('/{locale}/{category_prefix}/{category_slug}', [BlogController::class, 'category'])
-        ->where('locale', 'sr|en|it')
-        ->where('category_prefix', 'kategorije|categories|categorie')
+        ->where('locale', $localePattern)
+        ->where('category_prefix', $categoryPrefixPattern)
         ->where('category_slug', '.*')
         ->name('blog.category.localized_prefix');
 
     Route::get('/{locale}/blog/{category_prefix}/{category_slug}', [BlogController::class, 'category'])
-        ->where('locale', 'sr|en|it')
-        ->where('category_prefix', 'kategorije|categories|categorie')
+        ->where('locale', $localePattern)
+        ->where('category_prefix', $categoryPrefixPattern)
         ->where('category_slug', '.*')
         ->name('blog.category.localized_sub');
 
     Route::get('/{locale}/blog/category/{category_slug}', [BlogController::class, 'category'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->where('category_slug', '.*')
         ->name('blog.category.localized');
 
     Route::get('/{locale}/blog/{slug}', [BlogController::class, 'show'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->name('blog.show.localized');
 
     Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
 
-    Route::get('/kategorije/{category_slug}', [BlogController::class, 'category'])
-        ->where('category_slug', '.*')
-        ->name('blog.category.sr');
-
-    Route::get('/categories/{category_slug}', [BlogController::class, 'category'])
-        ->where('category_slug', '.*')
-        ->name('blog.category.en');
-
-    Route::get('/categorie/{category_slug}', [BlogController::class, 'category'])
-        ->where('category_slug', '.*')
-        ->name('blog.category.it');
+    foreach ($categoryPrefixes as $catLocale => $catPrefix) {
+        Route::get('/'.ltrim($catPrefix, '/').'/{category_slug}', [BlogController::class, 'category'])
+            ->where('category_slug', '.*')
+            ->name('blog.category.'.$catLocale);
+    }
 
     Route::get('/blog/category/{category_slug}', [BlogController::class, 'category'])
         ->where('category_slug', '.*')
@@ -82,9 +94,9 @@ Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('sitemap.r
 // ==========================================
 // 4. FORM SUBMISSIONS
 // ==========================================
-Route::middleware('module:forms')->group(function () {
+Route::middleware('module:forms')->group(function () use ($localePattern) {
     Route::post('/{locale}/forms/{slug}/submit', [FormSubmissionController::class, 'submit'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->middleware('throttle:form-submissions')
         ->name('forms.submit.localized');
 
@@ -93,16 +105,16 @@ Route::middleware('module:forms')->group(function () {
         ->name('forms.submit');
 
     Route::get('/admin/form-submissions/{id}/download/{key}', [FormSubmissionController::class, 'adminDownload'])
-        ->middleware(['web', 'auth'])
+        ->middleware(['web', 'auth', 'admin.access'])
         ->name('admin.form-submissions.download');
 });
 
 // ==========================================
 // 5. NEWSLETTER
 // ==========================================
-Route::middleware('module:newsletter')->group(function () {
+Route::middleware('module:newsletter')->group(function () use ($localePattern) {
     Route::post('/{locale}/newsletter/subscribe', [NewsletterController::class, 'subscribe'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->middleware('throttle:newsletter-subscribe')
         ->name('newsletter.subscribe.localized');
 
@@ -111,14 +123,14 @@ Route::middleware('module:newsletter')->group(function () {
         ->name('newsletter.subscribe');
 
     Route::get('/{locale}/newsletter/verify/{token}', [NewsletterController::class, 'verify'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->name('newsletter.verify.localized');
 
     Route::get('/newsletter/verify/{token}', [NewsletterController::class, 'verify'])
         ->name('newsletter.verify');
 
     Route::match(['get', 'post'], '/{locale}/newsletter/unsubscribe/{token}', [NewsletterController::class, 'unsubscribe'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->name('newsletter.unsubscribe.localized');
 
     Route::match(['get', 'post'], '/newsletter/unsubscribe/{token}', [NewsletterController::class, 'unsubscribe'])
@@ -137,17 +149,17 @@ Route::middleware('module:newsletter')->group(function () {
 // ==========================================
 // 6. DOCUMENTS
 // ==========================================
-Route::middleware('module:documents')->group(function () {
+Route::middleware('module:documents')->group(function () use ($localePattern) {
     Route::get('/{locale}/documents', [DocumentController::class, 'index'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->name('documents.index.localized');
 
     Route::get('/{locale}/documents/category/{category_slug}', [DocumentController::class, 'category'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->name('documents.category.localized');
 
     Route::get('/{locale}/documents/{slug}/download', [DocumentController::class, 'download'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->name('documents.download.localized');
 
     Route::get('/documents/{document}/download-signed', [DocumentController::class, 'signedDownload'])
@@ -155,7 +167,7 @@ Route::middleware('module:documents')->group(function () {
         ->name('documents.download.signed');
 
     Route::get('/{locale}/documents/{slug}/preview', [DocumentController::class, 'preview'])
-        ->where('locale', 'sr|en|it')
+        ->where('locale', $localePattern)
         ->name('documents.preview.localized');
 
     Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
@@ -165,11 +177,11 @@ Route::middleware('module:documents')->group(function () {
 
     // Admin direct actions
     Route::get('/admin/documents/{id}/download', [DocumentController::class, 'adminDownload'])
-        ->middleware(['web', 'auth'])
+        ->middleware(['web', 'auth', 'admin.access'])
         ->name('documents.admin.download');
 
     Route::get('/admin/documents/{id}/preview', [DocumentController::class, 'adminPreview'])
-        ->middleware(['web', 'auth'])
+        ->middleware(['web', 'auth', 'admin.access'])
         ->name('documents.admin.preview');
 });
 
@@ -177,9 +189,9 @@ Route::middleware('module:documents')->group(function () {
 // 7. SOCIAL OAUTH AUTHENTICATION
 // ==========================================
 Route::middleware('web')->group(function () {
-    Route::get('/auth/{provider}/redirect', [\Celios\Core\Http\Controllers\SocialAuthController::class, 'redirect'])
+    Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])
         ->name('auth.social.redirect');
-    Route::get('/auth/{provider}/callback', [\Celios\Core\Http\Controllers\SocialAuthController::class, 'callback'])
+    Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])
         ->name('auth.social.callback');
 });
 
@@ -188,6 +200,6 @@ Route::middleware('web')->group(function () {
 // ==========================================
 Route::get('/', [CmsPageController::class, 'home'])->name('cms.home');
 Route::get('/{locale}/{slug?}', [CmsPageController::class, 'render'])
-    ->where('locale', 'sr|en|it')
+    ->where('locale', $localePattern)
     ->name('cms.page.localized');
 Route::fallback([CmsPageController::class, 'fallback'])->name('cms.page');

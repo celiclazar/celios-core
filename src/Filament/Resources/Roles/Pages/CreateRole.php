@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Celios\Core\Filament\Resources\Roles\Pages;
 
+use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Celios\Core\Filament\Resources\Roles\RoleResource;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Override;
+use Spatie\Permission\Models\Role;
 
 class CreateRole extends CreateRecord
 {
@@ -27,7 +29,7 @@ class CreateRole extends CreateRecord
             ->unique();
 
         // Discard any permissions that belong to disabled modules
-        $activePermissions = \BezhanSalleh\FilamentShield\Facades\FilamentShield::getEntitiesPermissions() ?? [];
+        $activePermissions = FilamentShield::getEntitiesPermissions() ?? [];
         $this->permissions = $this->permissions->filter(fn (string $permission): bool => in_array($permission, $activePermissions, true));
 
         if (Utils::isTenancyEnabled() && Arr::has($data, Utils::getTenantModelForeignKey()) && filled($data[Utils::getTenantModelForeignKey()])) {
@@ -47,6 +49,8 @@ class CreateRole extends CreateRecord
             ]));
         });
 
-        $this->record->syncPermissions($permissionModels);
+        /** @var Role $role */
+        $role = $this->getRecord();
+        $role->syncPermissions($permissionModels);
     }
 }

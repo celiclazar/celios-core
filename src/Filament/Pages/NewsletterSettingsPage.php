@@ -6,6 +6,7 @@ use BackedEnum;
 use Celios\Core\Filament\Traits\HasModuleToggle;
 use Celios\Core\Models\Setting;
 use Celios\Core\Services\Newsletter\NewsletterMailerService;
+use Celios\Core\Support\SecretValue;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -18,6 +19,9 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Cache;
 
+/**
+ * @property-read Schema $form
+ */
 class NewsletterSettingsPage extends Page
 {
     use HasModuleToggle;
@@ -56,7 +60,7 @@ class NewsletterSettingsPage extends Page
             'newsletter_smtp_host' => setting('newsletter_smtp_host', '127.0.0.1'),
             'newsletter_smtp_port' => setting('newsletter_smtp_port', 587),
             'newsletter_smtp_username' => setting('newsletter_smtp_username', ''),
-            'newsletter_smtp_password' => setting('newsletter_smtp_password', ''),
+            'newsletter_smtp_password' => SecretValue::decrypt((string) setting('newsletter_smtp_password', '')) ?? '',
             'newsletter_smtp_encryption' => setting('newsletter_smtp_encryption', 'tls'),
             'newsletter_rate_limit' => (int) setting('newsletter_rate_limit', 0),
             'newsletter_from_email' => setting('newsletter_from_email', config('mail.from.address', '')),
@@ -203,6 +207,11 @@ class NewsletterSettingsPage extends Page
 
         foreach ($formData as $key => $value) {
             $val = is_bool($value) ? ($value ? '1' : '0') : (string) ($value ?? '');
+
+            if ($key === 'newsletter_smtp_password' && $val !== '') {
+                $val = (string) SecretValue::encrypt($val);
+            }
+
             Setting::updateOrCreate(
                 ['key' => $key],
                 ['value' => $val, 'type' => 'text']

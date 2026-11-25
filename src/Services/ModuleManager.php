@@ -26,6 +26,7 @@ use Celios\Core\Filament\Blocks\SliderBlock;
 use Celios\Core\Filament\Blocks\StatsBlock;
 use Celios\Core\Filament\Blocks\TextBlock;
 use Celios\Core\Models\Setting;
+use Filament\Forms\Components\Builder\Block;
 use Illuminate\Support\Facades\Cache;
 
 class ModuleManager
@@ -68,15 +69,15 @@ class ModuleManager
                 // In early migrations or tests before table exists, fallback safely
             }
 
-            // Fallback default: use CMS_PLAN or unlock all modules (enterprise)
-            $defaultPlan = env('CMS_PLAN', 'enterprise');
+            // Fallback default: use configured default_plan or unlock all modules (enterprise)
+            $defaultPlan = (string) config('modules.default_plan', 'enterprise');
             $planModules = config("modules.plans.{$defaultPlan}.modules");
 
             if ($planModules !== null) {
                 return $planModules;
             }
 
-            return array_keys(config('modules.modules', []));
+            return array_keys(self::getAllModules());
         };
 
         try {
@@ -98,7 +99,7 @@ class ModuleManager
             return $plan;
         }
 
-        return env('CMS_PLAN', 'enterprise');
+        return (string) config('modules.default_plan', 'enterprise');
     }
 
     /**
@@ -152,11 +153,11 @@ class ModuleManager
     /**
      * Custom blocks registered dynamically by the host application or plugins.
      *
-     * @var array<\Filament\Forms\Components\Builder\Block>
+     * @var array<Block>
      */
     protected static array $customBlocks = [];
 
-    public static function registerBlock(\Filament\Forms\Components\Builder\Block $block): void
+    public static function registerBlock(Block $block): void
     {
         static::$customBlocks[] = $block;
     }
@@ -211,19 +212,33 @@ class ModuleManager
             $blocks[] = NewsletterBlock::make();
         }
 
-        if (self::isEnabled('appointments') && class_exists(\Modules\Appointments\Filament\Blocks\AppointmentBookingBlock::class)) {
-            $blocks[] = \Modules\Appointments\Filament\Blocks\AppointmentBookingBlock::make();
-        }
-
-        return array_merge($blocks, static::$customBlocks);
+        return array_merge($blocks, ModuleRegistry::getBlocksForEnabledModules(), static::$customBlocks);
     }
 
     /**
-     * Get all module definitions.
+     * Map of frontend block type => required module key for rendering guards.
+     *
+     * @return array<string, string>
+     */
+    public static function getBlockModuleMap(): array
+    {
+        return array_merge([
+            'posts_block' => 'blog',
+            'documents_block' => 'documents',
+            'form_block' => 'forms',
+            'newsletter' => 'newsletter',
+        ], ModuleRegistry::getBlockModuleMap());
+    }
+
+    /**
+     * Get all module definitions (core config merged with dynamically self-registered optional modules).
      */
     public static function getAllModules(): array
     {
-        return config('modules.modules', []);
+        return array_merge(
+            config('modules.modules', []),
+            ModuleRegistry::getModules()
+        );
     }
 
     /**

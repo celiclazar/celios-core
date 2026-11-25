@@ -3,6 +3,7 @@
 namespace Celios\Core\Models;
 
 use Celios\Core\Traits\HasLocalizedDisplay;
+use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,7 +11,7 @@ use Spatie\Translatable\HasTranslations;
 
 class DocumentCategory extends Model
 {
-    use HasLocalizedDisplay, HasTranslations;
+    use HasLocalizedDisplay, HasTranslations, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'parent_id',
@@ -35,16 +36,25 @@ class DocumentCategory extends Model
         'order' => 'integer',
     ];
 
+    /**
+     * @return BelongsTo<DocumentCategory, $this>
+     */
     public function parent(): BelongsTo
     {
         return $this->belongsTo(DocumentCategory::class, 'parent_id');
     }
 
+    /**
+     * @return HasMany<DocumentCategory, $this>
+     */
     public function children(): HasMany
     {
         return $this->hasMany(DocumentCategory::class, 'parent_id')->orderBy('order');
     }
 
+    /**
+     * @return HasMany<Document, $this>
+     */
     public function documents(): HasMany
     {
         return $this->hasMany(Document::class, 'category_id');

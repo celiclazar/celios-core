@@ -5,49 +5,59 @@ declare(strict_types=1);
 namespace Celios\Core\Filament\Resources\Roles;
 
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource as BaseRoleResource;
+use BezhanSalleh\FilamentShield\Support\Utils;
 use Celios\Core\Filament\Resources\Roles\Pages\CreateRole;
 use Celios\Core\Filament\Resources\Roles\Pages\EditRole;
 use Celios\Core\Filament\Resources\Roles\Pages\ListRoles;
 use Celios\Core\Filament\Resources\Roles\Pages\ViewRole;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
 use Override;
 
 class RoleResource extends BaseRoleResource
 {
     #[Override]
-    public static function form(\Filament\Schemas\Schema $schema): \Filament\Schemas\Schema
+    public static function form(Schema $schema): Schema
     {
         return $schema
             ->components([
-                \Filament\Schemas\Components\Grid::make()
+                Grid::make()
                     ->schema([
-                        \Filament\Schemas\Components\Section::make()
+                        Section::make()
                             ->schema([
-                                \Filament\Forms\Components\TextInput::make('name')
+                                TextInput::make('name')
                                     ->label(__('filament-shield::filament-shield.field.name'))
                                     ->unique(
                                         ignoreRecord: true,
-                                        modifyRuleUsing: fn (\Illuminate\Validation\Rules\Unique $rule): \Illuminate\Validation\Rules\Unique => \BezhanSalleh\FilamentShield\Support\Utils::isTenancyEnabled() ? $rule->where(\BezhanSalleh\FilamentShield\Support\Utils::getTenantModelForeignKey(), \Filament\Facades\Filament::getTenant()?->id) : $rule
+                                        modifyRuleUsing: fn (Unique $rule): Unique => Utils::isTenancyEnabled() ? $rule->where(Utils::getTenantModelForeignKey(), Filament::getTenant()?->getKey()) : $rule
                                     )
-                                    ->rules([\Illuminate\Validation\Rule::notIn(['super_admin', 'super-admin'])])
-                                    ->disabled(fn (?\Illuminate\Database\Eloquent\Model $record): bool => in_array($record?->name, ['admin', 'panel_user', 'super_admin', 'super-admin'], true))
+                                    ->rules([Rule::notIn(['super_admin', 'super-admin'])])
+                                    ->disabled(fn (?Model $record): bool => in_array($record?->getAttribute('name'), ['admin', 'panel_user', 'super_admin', 'super-admin'], true))
                                     ->dehydrated()
                                     ->required()
                                     ->maxLength(255),
 
-                                \Filament\Forms\Components\TextInput::make('guard_name')
+                                TextInput::make('guard_name')
                                     ->label(__('filament-shield::filament-shield.field.guard_name'))
-                                    ->default(\BezhanSalleh\FilamentShield\Support\Utils::getFilamentAuthGuard())
+                                    ->default(Utils::getFilamentAuthGuard())
                                     ->nullable()
                                     ->maxLength(255),
 
-                                \Filament\Forms\Components\Select::make(config('permission.column_names.team_foreign_key'))
+                                Select::make(config('permission.column_names.team_foreign_key'))
                                     ->label(__('filament-shield::filament-shield.field.team'))
                                     ->placeholder(__('filament-shield::filament-shield.field.team.placeholder'))
-                                    ->default(\Filament\Facades\Filament::getTenant()?->id)
-                                    ->options(fn (): array => in_array(\BezhanSalleh\FilamentShield\Support\Utils::getTenantModel(), [null, '', '0'], true) ? [] : \BezhanSalleh\FilamentShield\Support\Utils::getTenantModel()::pluck('name', 'id')->toArray())
-                                    ->visible(fn (): bool => static::shield()->isCentralApp() && \BezhanSalleh\FilamentShield\Support\Utils::isTenancyEnabled())
-                                    ->dehydrated(fn (): bool => static::shield()->isCentralApp() && \BezhanSalleh\FilamentShield\Support\Utils::isTenancyEnabled()),
+                                    ->default(Filament::getTenant()?->getKey())
+                                    ->options(fn (): array => in_array(Utils::getTenantModel(), [null, '', '0'], true) ? [] : Utils::getTenantModel()::pluck('name', 'id')->toArray())
+                                    ->visible(fn (): bool => static::shield()->isCentralApp() && Utils::isTenancyEnabled())
+                                    ->dehydrated(fn (): bool => static::shield()->isCentralApp() && Utils::isTenancyEnabled()),
                                 static::getSelectAllFormComponent(),
 
                             ])

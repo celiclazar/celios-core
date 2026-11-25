@@ -13,6 +13,7 @@ use Celios\Core\Models\NewsletterSubscriber;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class NewsletterSubscriberResource extends Resource
 {
@@ -67,7 +68,7 @@ class NewsletterSubscriberResource extends Resource
         return __('sidebar.subscriber_single');
     }
 
-    public static function getRecordTitle(?\Illuminate\Database\Eloquent\Model $record): ?string
+    public static function getRecordTitle(?Model $record): ?string
     {
         return $record instanceof NewsletterSubscriber ? $record->displayTitle() : null;
     }

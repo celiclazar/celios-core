@@ -129,6 +129,8 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
         }
     }
 
+    protected const MAX_DELETE_SCAN_ITEMS = 1000;
+
     public function deletePendingJob(string|int $id, string $queue = 'default'): bool
     {
         if (! $this->isAvailable()) {
@@ -138,8 +140,8 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
         try {
             $redis = Redis::connection($this->connectionName);
 
-            // Search in active list
-            $listItems = $redis->lrange("queues:{$queue}", 0, -1);
+            // Search in active list (bounded scan to prevent Redis stalls / PHP OOM on large queues)
+            $listItems = $redis->lrange("queues:{$queue}", 0, self::MAX_DELETE_SCAN_ITEMS - 1);
             if (is_array($listItems)) {
                 foreach ($listItems as $item) {
                     $decoded = json_decode((string) $item, true);
@@ -151,8 +153,10 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
                 }
             }
 
-            // Search in delayed zset
-            $delayedItems = $redis->zrangebyscore("queues:{$queue}:delayed", '-inf', '+inf');
+            // Search in delayed zset (bounded)
+            $delayedItems = $redis->zrangebyscore("queues:{$queue}:delayed", '-inf', '+inf', [
+                'limit' => [0, self::MAX_DELETE_SCAN_ITEMS],
+            ]);
             if (is_array($delayedItems)) {
                 foreach ($delayedItems as $item) {
                     $decoded = json_decode((string) $item, true);
@@ -164,8 +168,10 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
                 }
             }
 
-            // Search in reserved zset
-            $reservedItems = $redis->zrangebyscore("queues:{$queue}:reserved", '-inf', '+inf');
+            // Search in reserved zset (bounded)
+            $reservedItems = $redis->zrangebyscore("queues:{$queue}:reserved", '-inf', '+inf', [
+                'limit' => [0, self::MAX_DELETE_SCAN_ITEMS],
+            ]);
             if (is_array($reservedItems)) {
                 foreach ($reservedItems as $item) {
                     $decoded = json_decode((string) $item, true);
@@ -203,7 +209,12 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
 
     public function getQueueNames(): array
     {
-        return ['default'];
+        $configured = config('queue.connections.redis.queues', []);
+        $defaultQueue = (string) config('queue.connections.redis.queue', 'default');
+
+        $queues = array_merge([$defaultQueue, 'default'], is_array($configured) ? $configured : []);
+
+        return array_values(array_unique(array_filter($queues, fn ($q) => is_string($q) && $q !== '')));
     }
 
     protected function formatRedisJob(

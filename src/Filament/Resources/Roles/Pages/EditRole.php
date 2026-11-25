@@ -12,6 +12,7 @@ use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Override;
+use Spatie\Permission\Models\Role;
 
 class EditRole extends EditRecord
 {
@@ -56,8 +57,11 @@ class EditRole extends EditRecord
             ]));
         });
 
+        /** @var Role $role */
+        $role = $this->getRecord();
+
         // Preserve permissions belonging to inactive modules so editing an enabled role does not strip them
-        $currentPermissions = $this->record->permissions ?? collect();
+        $currentPermissions = $role->permissions ?? collect();
         $activePermissions = FilamentShield::getEntitiesPermissions() ?? [];
 
         $preservedPermissions = $currentPermissions->filter(function ($permission) use ($activePermissions): bool {
@@ -66,6 +70,6 @@ class EditRole extends EditRecord
 
         $finalPermissions = $permissionModels->merge($preservedPermissions)->unique('id');
 
-        $this->record->syncPermissions($finalPermissions);
+        $role->syncPermissions($finalPermissions);
     }
 }

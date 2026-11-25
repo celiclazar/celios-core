@@ -5,6 +5,7 @@ namespace Celios\Core\Http\Middleware;
 use Celios\Core\Services\ModuleManager;
 use Celios\Core\Services\Shield\CeliosShield;
 use Closure;
+use Filament\Pages\Page;
 use Filament\Resources\Pages\Page as FilamentResourcePage;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -50,9 +51,9 @@ class EnsureFilamentModuleEnabled
 
         // Resolve target class (Resource if Resource Page, otherwise Page class)
         $targetClass = null;
-        if (is_subclass_of($controllerClass, FilamentResourcePage::class) && method_exists($controllerClass, 'getResource')) {
+        if (is_subclass_of($controllerClass, FilamentResourcePage::class)) {
             $targetClass = $controllerClass::getResource();
-        } elseif (is_subclass_of($controllerClass, \Filament\Pages\Page::class)) {
+        } elseif (is_subclass_of($controllerClass, Page::class)) {
             $targetClass = $controllerClass;
         }
 
