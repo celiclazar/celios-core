@@ -2,6 +2,7 @@
 
 namespace Celios\Core\Models;
 
+use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Traits\HasLocalizedDisplay;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +32,17 @@ class Category extends Model
         'is_visible' => 'boolean',
         'order' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(function (Category $category) {
+            app(MenuResolverService::class)->clearCacheForLinkable($category);
+        });
+
+        static::deleted(function (Category $category) {
+            app(MenuResolverService::class)->clearCacheForLinkable($category);
+        });
+    }
 
     public function parent(): BelongsTo
     {

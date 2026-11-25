@@ -115,16 +115,30 @@ class MenuItem extends Model
     protected static function booted(): void
     {
         static::saved(function (MenuItem $item) {
+            $resolver = app(MenuResolverService::class);
+
+            if ($item->wasChanged('menu_id') && $item->getOriginal('menu_id')) {
+                $previousMenu = Menu::find($item->getOriginal('menu_id'));
+                if ($previousMenu) {
+                    $resolver->clearCache($previousMenu->key, clearLocations: false);
+                }
+            }
+
             $menu = $item->menu ?? ($item->menu_id ? Menu::find($item->menu_id) : null);
             if ($menu) {
-                app(MenuResolverService::class)->clearCache($menu->key);
+                $resolver->clearCache($menu->key);
+            } else {
+                $resolver->clearAllLocationCaches();
             }
         });
 
         static::deleted(function (MenuItem $item) {
+            $resolver = app(MenuResolverService::class);
             $menu = $item->menu ?? ($item->menu_id ? Menu::find($item->menu_id) : null);
             if ($menu) {
-                app(MenuResolverService::class)->clearCache($menu->key);
+                $resolver->clearCache($menu->key);
+            } else {
+                $resolver->clearAllLocationCaches();
             }
         });
     }

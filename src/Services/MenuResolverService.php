@@ -4,6 +4,7 @@ namespace Celios\Core\Services;
 
 use Celios\Core\Models\Menu;
 use Celios\Core\Models\MenuItem;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
@@ -11,6 +12,20 @@ use Illuminate\Support\Str;
 
 class MenuResolverService
 {
+    protected const LOCATIONS_VERSION_KEY = 'navigation_menu_locations_cache_version';
+
+    /**
+     * Get the current cache version for theme menu locations.
+     */
+    public function locationsCacheVersion(): int
+    {
+        try {
+            return max(1, (int) Cache::get(self::LOCATIONS_VERSION_KEY, 1));
+        } catch (\Throwable $e) {
+            return 1;
+        }
+    }
+
     /**
      * Vraća meni iz keša (ili baze ako keš ne postoji) u vidu stabla (sa ugnježdenim 'children')
      */
@@ -20,11 +35,13 @@ class MenuResolverService
         $locale = $locale ?? App::getLocale();
         $cacheKey = "navigation_menu_{$key}_{$locale}";
 
-        if (Cache::has($cacheKey)) {
+        try {
             $cached = Cache::get($cacheKey);
             if (is_array($cached)) {
                 return collect($this->buildTree($cached));
             }
+        } catch (\Throwable $e) {
+            // Fallback directly to database if cache store is unavailable
         }
 
         $menu = Menu::query()
@@ -54,7 +71,11 @@ class MenuResolverService
             ];
         })->toArray();
 
-        Cache::put($cacheKey, $data, now()->addDay());
+        try {
+            Cache::put($cacheKey, $data, now()->addDay());
+        } catch (\Throwable $e) {
+            // Ignore cache write failure
+        }
 
         return collect($this->buildTree($data));
     }
@@ -67,13 +88,16 @@ class MenuResolverService
     {
         $location = Str::lower($location);
         $locale = $locale ?? App::getLocale();
-        $cacheKey = "navigation_menu_location_{$location}_{$locale}";
+        $version = $this->locationsCacheVersion();
+        $cacheKey = "navigation_menu_location_v{$version}_{$location}_{$locale}";
 
-        if (Cache::has($cacheKey)) {
+        try {
             $cached = Cache::get($cacheKey);
             if (is_array($cached)) {
                 return collect($this->buildTree($cached));
             }
+        } catch (\Throwable $e) {
+            // Fallback directly to database if cache store is unavailable
         }
 
         $locations = setting('theme_menu_locations', []);
@@ -114,7 +138,11 @@ class MenuResolverService
             ];
         })->toArray();
 
-        Cache::put($cacheKey, $data, now()->addDay());
+        try {
+            Cache::put($cacheKey, $data, now()->addDay());
+        } catch (\Throwable $e) {
+            // Ignore cache write failure
+        }
 
         return collect($this->buildTree($data));
     }
@@ -138,21 +166,25 @@ class MenuResolverService
     }
 
     /**
-     * Briše keš za određeni meni na svim jezicima
+     * Briše keš za određeni meni na svim jezicima i sve keševe lokacija.
      */
-    public function clearCache(string $key): void
+    public function clearCache(string $key, bool $clearLocations = true): void
     {
         $key = Str::lower($key);
-        $availableLocales = array_unique(array_filter(array_merge(
-            array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano'])),
-            [config('locales.default', 'sr'), 'sr', 'en', 'it', App::getLocale()]
-        )));
 
-        foreach ($availableLocales as $locale) {
-            Cache::forget("navigation_menu_{$key}_{$locale}");
+        try {
+            foreach ($this->knownLocales() as $locale) {
+                Cache::forget("navigation_menu_{$key}_{$locale}");
+            }
+
+            Cache::forget("navigation_menu_{$key}");
+        } catch (\Throwable $e) {
+            // Ignore cache failure
         }
 
-        Cache::forget("navigation_menu_{$key}");
+        if ($clearLocations) {
+            $this->clearAllLocationCaches();
+        }
     }
 
     /**
@@ -161,27 +193,119 @@ class MenuResolverService
     public function clearLocationCache(string $location): void
     {
         $location = Str::lower($location);
-        $availableLocales = array_unique(array_filter(array_merge(
-            array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano'])),
-            [config('locales.default', 'sr'), 'sr', 'en', 'it', App::getLocale()]
-        )));
+        $version = $this->locationsCacheVersion();
 
-        foreach ($availableLocales as $locale) {
-            Cache::forget("navigation_menu_location_{$location}_{$locale}");
+        try {
+            foreach ($this->knownLocales() as $locale) {
+                Cache::forget("navigation_menu_location_v{$version}_{$location}_{$locale}");
+                Cache::forget("navigation_menu_location_{$location}_{$locale}");
+            }
+
+            Cache::forget("navigation_menu_location_v{$version}_{$location}");
+            Cache::forget("navigation_menu_location_{$location}");
+        } catch (\Throwable $e) {
+            // Ignore cache failure
         }
-
-        Cache::forget("navigation_menu_location_{$location}");
     }
 
     /**
-     * Briše keš za sve poznate lokacije menija
+     * Briše keš za sve lokacije menija (uključujući i custom lokacije iz tema) inkrementiranjem verzije.
      */
     public function clearAllLocationCaches(): void
     {
-        $locations = ['primary', 'header', 'footer', 'footer_main', 'footer_legal', 'mobile', 'sidebar'];
-        foreach ($locations as $loc) {
-            $this->clearLocationCache($loc);
+        $previousVersion = $this->locationsCacheVersion();
+
+        try {
+            if (! Cache::add(self::LOCATIONS_VERSION_KEY, 2, 315360000)) {
+                if (Cache::increment(self::LOCATIONS_VERSION_KEY) === false) {
+                    Cache::forever(self::LOCATIONS_VERSION_KEY, $previousVersion + 1);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Ignore cache failure
         }
+
+        // Also forget unversioned legacy location keys for known/configured slots
+        $locations = ['primary', 'header', 'footer', 'footer_main', 'footer_legal', 'mobile', 'sidebar'];
+
+        try {
+            if (app()->bound(ThemeManager::class)) {
+                $themeManager = app(ThemeManager::class);
+                $locations = array_merge(
+                    $locations,
+                    array_keys($themeManager->getMenuLocations()),
+                    array_keys($themeManager->getLocationAssignments())
+                );
+            }
+        } catch (\Throwable $e) {
+            // Ignore if ThemeManager or DB is unavailable
+        }
+
+        $locales = $this->knownLocales();
+
+        foreach (array_unique(array_filter($locations)) as $loc) {
+            $loc = Str::lower((string) $loc);
+
+            try {
+                foreach ($locales as $locale) {
+                    Cache::forget("navigation_menu_location_{$loc}_{$locale}");
+                }
+                Cache::forget("navigation_menu_location_{$loc}");
+            } catch (\Throwable $e) {
+                // Ignore cache failure
+            }
+        }
+    }
+
+    /**
+     * Invalidate caches for any menus containing items linked to the given Eloquent model.
+     */
+    public function clearCacheForLinkable(Model $model): void
+    {
+        try {
+            $menuKeys = Menu::query()
+                ->whereHas('menuItems', function ($query) use ($model) {
+                    $query->where('linkable_type', $model::class)
+                        ->where('linkable_id', $model->getKey());
+                })
+                ->pluck('key')
+                ->filter()
+                ->unique()
+                ->all();
+
+            if ($menuKeys === []) {
+                return;
+            }
+
+            foreach ($menuKeys as $key) {
+                $this->clearCache((string) $key, clearLocations: false);
+            }
+
+            $this->clearAllLocationCaches();
+        } catch (\Throwable $e) {
+            // Ignore if menus/menu_items tables are unavailable during early migrations
+        }
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function knownLocales(): array
+    {
+        $locales = array_merge(
+            array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano'])),
+            [config('locales.default', 'sr'), 'sr', 'en', 'it', App::getLocale()]
+        );
+
+        if (function_exists('active_locale_codes')) {
+            try {
+                $locales = array_merge($locales, active_locale_codes());
+            } catch (\Throwable $e) {
+                // Ignore if brand/db unavailable
+            }
+        }
+
+        return array_values(array_unique(array_filter($locales)));
     }
 
     private function resolveTitle(MenuItem $item, string $locale): string

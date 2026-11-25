@@ -2,6 +2,7 @@
 
 namespace Celios\Core\Models;
 
+use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Traits\HasLocalizedDisplay;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,6 +37,17 @@ class Post extends Model
         'published_at' => 'datetime',
         'views_count' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(function (Post $post) {
+            app(MenuResolverService::class)->clearCacheForLinkable($post);
+        });
+
+        static::deleted(function (Post $post) {
+            app(MenuResolverService::class)->clearCacheForLinkable($post);
+        });
+    }
 
     public function category(): BelongsTo
     {

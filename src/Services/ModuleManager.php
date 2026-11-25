@@ -51,7 +51,7 @@ class ModuleManager
      */
     public static function getActiveModules(): array
     {
-        return Cache::rememberForever('cms_active_modules', function () {
+        $resolver = static function (): array {
             try {
                 $setting = Setting::where('key', 'active_modules')->first();
 
@@ -77,7 +77,15 @@ class ModuleManager
             }
 
             return array_keys(config('modules.modules', []));
-        });
+        };
+
+        try {
+            $cached = Cache::rememberForever('cms_active_modules', $resolver);
+
+            return is_array($cached) ? $cached : $resolver();
+        } catch (\Throwable $e) {
+            return $resolver();
+        }
     }
 
     /**
@@ -85,13 +93,9 @@ class ModuleManager
      */
     public static function getCurrentPlan(): string
     {
-        try {
-            $setting = Setting::where('key', 'current_pricing_plan')->first();
-            if ($setting && ! empty($setting->value)) {
-                return (string) $setting->value;
-            }
-        } catch (\Throwable $e) {
-            // Fallback safely
+        $plan = setting('current_pricing_plan');
+        if (is_string($plan) && $plan !== '') {
+            return $plan;
         }
 
         return env('CMS_PLAN', 'enterprise');
@@ -136,9 +140,13 @@ class ModuleManager
      */
     public static function flushCache(): void
     {
-        Cache::forget('cms_active_modules');
-        Cache::forget('setting.active_modules');
-        Cache::forget('setting.current_pricing_plan');
+        try {
+            Cache::forget('cms_active_modules');
+            Cache::forget('setting.active_modules');
+            Cache::forget('setting.current_pricing_plan');
+        } catch (\Throwable $e) {
+            // Ignore cache failure
+        }
     }
 
     /**

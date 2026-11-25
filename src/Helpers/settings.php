@@ -7,15 +7,39 @@ use Illuminate\Support\Facades\Cache;
 if (! function_exists('setting')) {
     function setting($key, $default = null)
     {
-        try {
-            return Cache::rememberForever("setting.{$key}", function () use ($key, $default) {
-                $setting = Setting::where('key', $key)->first();
+        $missingSentinel = '__celios_setting_missing__';
+        $nullSentinel = '__celios_setting_null__';
+        $cacheKey = "setting.{$key}";
 
-                return $setting ? $setting->value : $default;
-            });
+        $fetchFromDb = static function () use ($key, $missingSentinel, $nullSentinel) {
+            $setting = Setting::where('key', $key)->first();
+
+            if (! $setting) {
+                return $missingSentinel;
+            }
+
+            return $setting->value === null ? $nullSentinel : $setting->value;
+        };
+
+        try {
+            $value = Cache::rememberForever($cacheKey, $fetchFromDb);
         } catch (Throwable $e) {
+            try {
+                $value = $fetchFromDb();
+            } catch (Throwable $dbException) {
+                return $default;
+            }
+        }
+
+        if ($value === $missingSentinel) {
             return $default;
         }
+
+        if ($value === $nullSentinel) {
+            return null;
+        }
+
+        return $value;
     }
 }
 

@@ -3,6 +3,7 @@
 namespace Celios\Core\Models;
 
 use Celios\Core\Enums\PageType;
+use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Traits\HasLocalizedDisplay;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -41,7 +42,11 @@ class Page extends Model
      */
     public static function cacheVersion(): int
     {
-        return (int) Cache::get('cms_pages_cache_version', 1);
+        try {
+            return max(1, (int) Cache::get('cms_pages_cache_version', 1));
+        } catch (\Throwable $e) {
+            return 1;
+        }
     }
 
     /**
@@ -50,10 +55,12 @@ class Page extends Model
     public static function incrementCacheVersion(): void
     {
         try {
-            if (Cache::has('cms_pages_cache_version')) {
-                Cache::increment('cms_pages_cache_version');
-            } else {
-                Cache::forever('cms_pages_cache_version', 2);
+            $current = max(1, (int) Cache::get('cms_pages_cache_version', 1));
+
+            if (! Cache::add('cms_pages_cache_version', 2, 315360000)) {
+                if (Cache::increment('cms_pages_cache_version') === false) {
+                    Cache::forever('cms_pages_cache_version', $current + 1);
+                }
             }
         } catch (\Throwable $e) {
             // Ignore cache failure
@@ -92,8 +99,9 @@ class Page extends Model
             }
         });
 
-        static::saved(function () {
+        static::saved(function (Page $page) {
             static::incrementCacheVersion();
+            app(MenuResolverService::class)->clearCacheForLinkable($page);
         });
 
         static::deleting(function (Page $page) {
@@ -102,8 +110,9 @@ class Page extends Model
             }
         });
 
-        static::deleted(function () {
+        static::deleted(function (Page $page) {
             static::incrementCacheVersion();
+            app(MenuResolverService::class)->clearCacheForLinkable($page);
         });
     }
 
@@ -218,13 +227,31 @@ class Page extends Model
     public static function findByType(PageType|string $type): ?self
     {
         $val = $type instanceof PageType ? $type->value : $type;
-        $version = static::cacheVersion();
-        $cacheKey = "cms_page_by_type_v{$version}_{$val}";
 
         try {
-            return Cache::remember($cacheKey, 86400, function () use ($val) {
-                return static::where('type', $val)->first();
-            });
+            $version = static::cacheVersion();
+            $cacheKey = "cms_page_by_type_v{$version}_{$val}";
+            $attributes = Cache::get($cacheKey);
+
+            if ($attributes !== null && ! is_array($attributes)) {
+                Cache::forget($cacheKey);
+                $attributes = null;
+            }
+
+            if (is_array($attributes)) {
+                /** @var self $hydrated */
+                $hydrated = (new static)->newFromBuilder($attributes);
+
+                return $hydrated;
+            }
+
+            $page = static::where('type', $val)->first();
+
+            if ($page !== null) {
+                Cache::put($cacheKey, $page->getAttributes(), 86400);
+            }
+
+            return $page;
         } catch (\Throwable $e) {
             return static::where('type', $val)->first();
         }

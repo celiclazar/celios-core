@@ -34,16 +34,15 @@ class Menu extends Model
         });
 
         static::saved(function (Menu $menu) {
-            app(MenuResolverService::class)->clearCache($menu->key);
-            if ($menu->isDirty('key') && $menu->getOriginal('key')) {
-                app(MenuResolverService::class)->clearCache((string) $menu->getOriginal('key'));
+            $resolver = app(MenuResolverService::class);
+            if ($menu->wasChanged('key') && $menu->getOriginal('key')) {
+                $resolver->clearCache((string) $menu->getOriginal('key'), clearLocations: false);
             }
-            app(MenuResolverService::class)->clearAllLocationCaches();
+            $resolver->clearCache($menu->key);
         });
 
         static::deleted(function (Menu $menu) {
             app(MenuResolverService::class)->clearCache($menu->key);
-            app(MenuResolverService::class)->clearAllLocationCaches();
         });
 
         static::deleting(function (Menu $menu) {

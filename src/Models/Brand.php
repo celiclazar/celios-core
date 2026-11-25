@@ -78,7 +78,11 @@ class Brand extends Model
      */
     public static function cacheVersion(): int
     {
-        return (int) Cache::get('brand_cache_version', 1);
+        try {
+            return max(1, (int) Cache::get('brand_cache_version', 1));
+        } catch (\Throwable $e) {
+            return 1;
+        }
     }
 
     /**
@@ -89,10 +93,12 @@ class Brand extends Model
         static::clearResolvedInstances();
 
         try {
-            if (Cache::has('brand_cache_version')) {
-                Cache::increment('brand_cache_version');
-            } else {
-                Cache::forever('brand_cache_version', 2);
+            $current = max(1, (int) Cache::get('brand_cache_version', 1));
+
+            if (! Cache::add('brand_cache_version', 2, 315360000)) {
+                if (Cache::increment('brand_cache_version') === false) {
+                    Cache::forever('brand_cache_version', $current + 1);
+                }
             }
         } catch (\Throwable $e) {
             // Ignore cache failure
@@ -193,67 +199,121 @@ class Brand extends Model
             // Container not available
         }
 
-        $version = static::cacheVersion();
-        $cacheKey = 'brand_resolved_v'.$version.'_'.($domain ?: 'default');
+        $brand = null;
 
         try {
-            $brand = Cache::remember($cacheKey, 3600, function () use ($domain) {
-                $matchedId = null;
+            $version = static::cacheVersion();
+            $cacheKey = 'brand_resolved_v'.$version.'_'.($domain ?: 'default');
+            $payload = Cache::get($cacheKey);
 
-                if ($domain) {
-                    $matchedId = static::query()
-                        ->where('is_active', true)
-                        ->where(function ($query) use ($domain) {
-                            $query->where('primary_domain', $domain)
-                                ->orWhereJsonContains('domains', $domain);
-                        })
-                        ->value('id');
+            if ($payload !== null && ! static::isValidCachedPayload($payload)) {
+                Cache::forget($cacheKey);
+                $payload = null;
+            }
+
+            if ($payload === null) {
+                $freshBrand = static::resolveFromDatabase($domain);
+
+                if ($freshBrand !== null) {
+                    Cache::put($cacheKey, static::toCachePayload($freshBrand), 3600);
                 }
 
-                if (! $matchedId) {
-                    $matchedId = static::query()
-                        ->where('is_default', true)
-                        ->where('is_active', true)
-                        ->value('id')
-                        ?? static::query()->where('is_active', true)->value('id');
-                }
-
-                if ($matchedId) {
-                    return static::with(['logoLight', 'logoDark', 'faviconMedia'])->find($matchedId);
-                }
-
-                return null;
-            });
-
-            if ($brand !== null) {
-                try {
-                    app()->instance($containerKey, $brand);
-                    static::$boundBrandContainerKeys[] = $containerKey;
-                } catch (\Throwable $e) {
-                    // Ignore container write error
-                }
-
-                return $brand;
+                $brand = $freshBrand;
+            } else {
+                $brand = static::hydrateFromCachePayload($payload);
             }
         } catch (\Throwable $e) {
-            // Fallback directly to database
+            $brand = static::resolveFromDatabase($domain);
         }
 
-        $fallback = static::with(['logoLight', 'logoDark', 'faviconMedia'])
-            ->where('is_default', true)
-            ->where('is_active', true)
-            ->first()
-            ?? static::with(['logoLight', 'logoDark', 'faviconMedia'])->where('is_active', true)->first();
-
-        if ($fallback) {
+        if ($brand !== null) {
             try {
-                app()->instance($containerKey, $fallback);
+                app()->instance($containerKey, $brand);
                 static::$boundBrandContainerKeys[] = $containerKey;
             } catch (\Throwable $e) {
                 // Ignore container write error
             }
         }
 
-        return $fallback;
+        return $brand;
+    }
+
+    /**
+     * Resolve the active brand directly from the database.
+     */
+    protected static function resolveFromDatabase(?string $domain = null): ?self
+    {
+        $matchedId = null;
+
+        if ($domain) {
+            $matchedId = static::query()
+                ->where('is_active', true)
+                ->where(function ($query) use ($domain) {
+                    $query->where('primary_domain', $domain)
+                        ->orWhereJsonContains('domains', $domain);
+                })
+                ->value('id');
+        }
+
+        if (! $matchedId) {
+            $matchedId = static::query()
+                ->where('is_default', true)
+                ->where('is_active', true)
+                ->value('id')
+                ?? static::query()->where('is_active', true)->value('id');
+        }
+
+        if ($matchedId) {
+            return static::with(['logoLight', 'logoDark', 'faviconMedia'])->find($matchedId);
+        }
+
+        return null;
+    }
+
+    /**
+     * Convert a Brand model and its eager-loaded media relations into a primitive array safe for serializable_classes=false.
+     *
+     * @return array{attributes: array<string, mixed>, relations: array<string, array<string, mixed>|null>}
+     */
+    protected static function toCachePayload(self $brand): array
+    {
+        return [
+            'attributes' => $brand->getAttributes(),
+            'relations' => [
+                'logoLight' => $brand->logoLight?->getAttributes(),
+                'logoDark' => $brand->logoDark?->getAttributes(),
+                'faviconMedia' => $brand->faviconMedia?->getAttributes(),
+            ],
+        ];
+    }
+
+    protected static function isValidCachedPayload(mixed $payload): bool
+    {
+        return is_array($payload)
+            && isset($payload['attributes'])
+            && is_array($payload['attributes'])
+            && (! isset($payload['relations']) || is_array($payload['relations']));
+    }
+
+    /**
+     * Rehydrate a Brand model and its media relations from a cached primitive array.
+     *
+     * @param  array{attributes: array<string, mixed>, relations?: array<string, array<string, mixed>|null>}  $payload
+     */
+    protected static function hydrateFromCachePayload(array $payload): self
+    {
+        /** @var self $brand */
+        $brand = (new static)->newFromBuilder($payload['attributes']);
+        $relations = $payload['relations'] ?? [];
+
+        foreach (['logoLight', 'logoDark', 'faviconMedia'] as $relation) {
+            $relAttrs = $relations[$relation] ?? null;
+            $brand->setRelation(
+                $relation,
+                is_array($relAttrs) ? (new Media)->newFromBuilder($relAttrs) : null
+            );
+        }
+
+        return $brand;
     }
 }

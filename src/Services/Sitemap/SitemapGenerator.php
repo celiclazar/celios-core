@@ -33,9 +33,15 @@ class SitemapGenerator
             return $this->buildXml();
         }
 
-        return Cache::remember($cacheKey, $cacheTtl, function () {
+        try {
+            $cached = Cache::remember($cacheKey, $cacheTtl, function () {
+                return $this->buildXml();
+            });
+
+            return is_string($cached) ? $cached : $this->buildXml();
+        } catch (\Throwable $e) {
             return $this->buildXml();
-        });
+        }
     }
 
     /**
@@ -43,7 +49,11 @@ class SitemapGenerator
      */
     public function clearCache(): void
     {
-        Cache::forget(config('sitemap.cache_key', 'sitemap_xml_cache'));
+        try {
+            Cache::forget(config('sitemap.cache_key', 'sitemap_xml_cache'));
+        } catch (\Throwable $e) {
+            // Ignore cache failure
+        }
     }
 
     /**
@@ -520,6 +530,14 @@ class SitemapGenerator
         $staticPath = config('sitemap.static_path', public_path('sitemap.xml'));
         $hasStaticFile = File::exists($staticPath);
 
+        $isCached = false;
+
+        try {
+            $isCached = Cache::has(config('sitemap.cache_key', 'sitemap_xml_cache'));
+        } catch (\Throwable $e) {
+            $isCached = false;
+        }
+
         return [
             'total_urls' => $urls->count(),
             'pages_count' => $urls->where('type', 'page')->count(),
@@ -531,7 +549,7 @@ class SitemapGenerator
             'static_path' => $staticPath,
             'static_size' => $hasStaticFile ? round(File::size($staticPath) / 1024, 2).' KB' : '0 KB',
             'static_modified' => $hasStaticFile ? Carbon::createFromTimestamp(File::lastModified($staticPath))->format('d.m.Y H:i:s') : null,
-            'is_cached' => Cache::has(config('sitemap.cache_key', 'sitemap_xml_cache')),
+            'is_cached' => $isCached,
             'sitemap_url' => url('/sitemap.xml'),
             'robots_url' => url('/robots.txt'),
         ];

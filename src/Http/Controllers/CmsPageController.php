@@ -3,6 +3,7 @@
 namespace Celios\Core\Http\Controllers;
 
 use Celios\Core\Enums\PageType;
+use Celios\Core\Models\Brand;
 use Celios\Core\Models\Page;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
@@ -32,21 +33,31 @@ class CmsPageController extends Controller
         if ($isPreview) {
             [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
         } else {
-            $version = Page::cacheVersion();
-            $cacheKey = 'cms_page_resolve_v'.$version.'_'.md5(($locale ?? '').'_'.($slug ?? ''));
-
             try {
-                $cached = Cache::remember($cacheKey, 86400, function () use ($locale, $slug) {
-                    [$resolvedPage, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
+                $version = Page::cacheVersion();
+                $brandVersion = Brand::cacheVersion();
+                $cacheKey = 'cms_page_resolve_v'.$version.'_b'.$brandVersion.'_'.md5(($locale ?? '').'_'.($slug ?? ''));
+                $cached = Cache::get($cacheKey);
 
-                    return [
-                        'page' => $resolvedPage,
+                if (
+                    $cached !== null
+                    && (! is_array($cached) || ! isset($cached['attributes']) || ! is_array($cached['attributes']))
+                ) {
+                    Cache::forget($cacheKey);
+                    $cached = null;
+                }
+
+                if (is_array($cached)) {
+                    $page = (new Page)->newFromBuilder($cached['attributes']);
+                    $resolvedLocale = is_string($cached['locale'] ?? null) ? $cached['locale'] : null;
+                } else {
+                    [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
+
+                    Cache::put($cacheKey, [
+                        'attributes' => $page->getAttributes(),
                         'locale' => $resolvedLocale,
-                    ];
-                });
-
-                $page = $cached['page'];
-                $resolvedLocale = $cached['locale'];
+                    ], 86400);
+                }
             } catch (\Throwable $e) {
                 if ($e instanceof ModelNotFoundException) {
                     throw $e;

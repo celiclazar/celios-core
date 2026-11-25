@@ -413,7 +413,6 @@ class CeliosServiceProvider extends ServiceProvider
             return;
         }
 
-        \Celios\Core\Models\MenuItem::observe(\Celios\Core\Observers\MenuItemObserver::class);
         \Celios\Core\Models\Page::observe(\Celios\Core\Observers\SitemapObserver::class);
         \Celios\Core\Models\Post::observe(\Celios\Core\Observers\SitemapObserver::class);
         \Celios\Core\Models\Category::observe(\Celios\Core\Observers\SitemapObserver::class);
