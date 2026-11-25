@@ -3,6 +3,7 @@
 namespace Celios\Core\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 
 class UpdateCeliosCommand extends Command
@@ -13,20 +14,21 @@ class UpdateCeliosCommand extends Command
      * @var string
      */
     protected $signature = 'celios:update
-                            {--production : Run full production deployment pipeline (git pull, composer install, migrate, build, optimize)}
+                            {--production : Run full production deployment pipeline (git pull, composer install, assets, migrate, build, optimize)}
                             {--git : Pull latest changes from Git before updating}
                             {--lock : Install from composer.lock (composer install) instead of updating celios/* packages}
-                            {--publish : Force re-publish Celios config and admin theme files}
-                            {--build : Compile frontend assets (npm run build)}
+                            {--publish : Force re-publish Celios configs and upgrade CSS stubs (preserves project styles below marker)}
+                            {--build : Force compile frontend assets (npm run build)}
+                            {--no-build : Skip automatic npm run build even when Celios styles changed}
                             {--optimize : Rebuild Laravel and Filament production caches after clearing}
-                            {--commit : Automatically git commit and push updated composer.lock}';
+                            {--commit : Automatically git commit and push updated lockfile and resources}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Update Celios CMS packages, run migrations, clear/rebuild Filament & Laravel caches';
+    protected $description = 'Update Celios CMS packages, sync CSS/Filament assets, run migrations, build frontend & refresh caches';
 
     /**
      * Execute the console command.
@@ -38,6 +40,7 @@ class UpdateCeliosCommand extends Command
         $useLock = $isProduction || (bool) $this->option('lock');
         $shouldPublish = (bool) $this->option('publish');
         $shouldBuild = $isProduction || (bool) $this->option('build');
+        $skipBuild = (bool) $this->option('no-build') && ! $shouldBuild;
         $shouldOptimize = $isProduction || (bool) $this->option('optimize');
         $shouldCommit = (bool) $this->option('commit');
 
@@ -47,76 +50,119 @@ class UpdateCeliosCommand extends Command
             $this->call('down');
         }
 
+        $failed = false;
+
         try {
             // 1. Optional Git Pull
             if ($shouldGitPull) {
-                $this->components->task('Pulling latest changes from Git', function () {
-                    return $this->runShellCommand('git pull');
+                $ok = false;
+                $this->components->task('Pulling latest changes from Git', function () use (&$ok) {
+                    $ok = $this->runShellCommand('git pull');
+
+                    return $ok;
                 });
+
+                if (! $ok) {
+                    return Command::FAILURE;
+                }
             }
 
             // 2. Composer Update or Install
+            $composerOk = false;
             if ($useLock) {
                 $composerCmd = $isProduction
                     ? 'composer install --no-dev --optimize-autoloader --no-interaction'
                     : 'composer install --no-interaction';
 
-                $this->components->task('Installing Composer dependencies from lockfile', function () use ($composerCmd) {
-                    return $this->runShellCommand($composerCmd);
+                $this->components->task('Installing Composer dependencies from lockfile', function () use ($composerCmd, &$composerOk) {
+                    $composerOk = $this->runShellCommand($composerCmd);
+
+                    return $composerOk;
                 });
             } else {
-                $this->components->task('Updating celios/* packages via Composer', function () {
-                    return $this->runShellCommand('composer update "celios/*" --no-interaction');
+                $this->components->task('Updating celios/* packages via Composer', function () use (&$composerOk) {
+                    $composerOk = $this->runShellCommand('composer update "celios/*" --with-dependencies --no-interaction');
+
+                    return $composerOk;
                 });
             }
 
-            // 3. Optional Config & Theme Publishing
+            if (! $composerOk) {
+                return Command::FAILURE;
+            }
+
+            // All post-composer Artisan steps run in fresh PHP subprocesses so newly
+            // updated celios/* code on disk is executed instead of old classes in memory.
+
+            // 3. Optional Config Publishing
             if ($shouldPublish) {
-                $this->components->task('Publishing Celios configuration & theme assets', function () {
-                    $this->callSilent('vendor:publish', ['--tag' => 'celios-config', '--force' => true]);
-                    $this->callSilent('vendor:publish', ['--tag' => 'celios-theme', '--force' => true]);
+                $ok = false;
+                $this->components->task('Publishing Celios configuration files', function () use (&$ok) {
+                    $ok = $this->runArtisan(['vendor:publish', '--tag=celios-config', '--force']);
 
-                    return true;
+                    return $ok;
                 });
+
+                if (! $ok) {
+                    $failed = true;
+                }
             }
 
-            // 4. Database Migrations
-            $this->components->task('Running database migrations', function () {
-                $this->callSilent('migrate', ['--force' => true]);
-
-                return true;
-            });
-
-            // 5. Clear Laravel & Filament Caches (prevents stale Filament resource errors)
-            $this->components->task('Clearing Laravel and Filament caches', function () {
-                $this->callSilent('optimize:clear');
-                $this->callSilent('filament:optimize-clear');
-
-                return true;
-            });
-
-            // 6. Optional Frontend Build
+            // 4. Sync Celios CSS entry points, Filament public assets & auto-build frontend
+            $assetArgs = ['celios:assets'];
+            if ($shouldPublish) {
+                $assetArgs[] = '--stubs';
+            }
             if ($shouldBuild) {
-                $this->components->task('Building frontend assets (npm run build)', function () {
-                    return $this->runShellCommand('npm run build');
-                });
+                $assetArgs[] = '--build';
+            } elseif ($skipBuild) {
+                $assetArgs[] = '--no-build';
             }
+
+            $assetsResult = $this->runArtisanRaw($assetArgs);
+            $assetsOutput = trim($assetsResult->output()."\n".$assetsResult->errorOutput());
+            if ($assetsOutput !== '') {
+                $this->line($assetsOutput);
+            }
+            if (! $assetsResult->successful()) {
+                $this->components->error('Celios asset synchronization failed.');
+
+                return Command::FAILURE;
+            }
+
+            // 5. Database Migrations
+            $migrateOk = false;
+            $this->components->task('Running database migrations', function () use (&$migrateOk) {
+                $migrateOk = $this->runArtisan(['migrate', '--force']);
+
+                return $migrateOk;
+            });
+            if (! $migrateOk) {
+                $failed = true;
+            }
+
+            // 6. Clear Laravel & Filament Caches (prevents stale Filament resource errors)
+            $this->components->task('Clearing Laravel and Filament caches', function () {
+                return $this->runArtisan(['optimize:clear'])
+                    && $this->runArtisan(['filament:optimize-clear']);
+            });
 
             // 7. Optional Production Optimization
             if ($shouldOptimize) {
                 $this->components->task('Optimizing Laravel and Filament for production', function () {
-                    $this->callSilent('optimize');
-                    $this->callSilent('filament:optimize');
-                    $this->callSilent('queue:restart');
-
-                    return true;
+                    return $this->runArtisan(['optimize'])
+                        && $this->runArtisan(['filament:optimize'])
+                        && $this->runArtisan(['queue:restart']);
                 });
             }
 
-            // 8. Optional Git Commit & Push (for starter / local repos)
-            if ($shouldCommit) {
-                $this->components->task('Committing and pushing updated lockfile to Git', function () {
-                    return $this->runShellCommand('git add composer.lock config/ resources/ && git diff --cached --quiet || (git commit -m "chore(deps): update celios packages" && git push)');
+            // 8. Detect legacy hardcoded theme config in host AdminPanelProvider
+            $this->checkLegacyAdminPanelProvider();
+
+            // 9. Optional Git Commit & Push (for starter / local repos)
+            if ($shouldCommit && ! $failed) {
+                $this->components->task('Committing and pushing updated lockfile & resources to Git', function () {
+                    return $this->runShellCommand('git add composer.lock config/ resources/ && (git diff --cached --quiet || (git commit -m "chore(deps): update celios packages" && git push))');
                 });
             }
         } finally {
@@ -125,10 +171,63 @@ class UpdateCeliosCommand extends Command
             }
         }
 
+        if ($failed) {
+            $this->newLine();
+            $this->components->error('Celios CMS update finished with errors. See output above.');
+
+            return Command::FAILURE;
+        }
+
         $this->newLine();
         $this->components->info('Celios CMS updated successfully!');
 
         return Command::SUCCESS;
+    }
+
+    protected function checkLegacyAdminPanelProvider(): void
+    {
+        $path = app_path('Providers/Filament/AdminPanelProvider.php');
+        if (! File::exists($path)) {
+            return;
+        }
+
+        $content = File::get($path);
+        if (str_contains($content, '$themePalettes')) {
+            $this->components->warn(
+                'app/Providers/Filament/AdminPanelProvider.php still defines $themePalettes manually. '
+                .'CeliosPlugin now manages themes, hooks, and branding automatically — you can thin AdminPanelProvider so future themes apply automatically.'
+            );
+        }
+    }
+
+    /**
+     * Run an Artisan command in a fresh PHP subprocess (ensures newly updated vendor code is loaded).
+     *
+     * @param  array<int, string>  $arguments
+     */
+    protected function runArtisan(array $arguments): bool
+    {
+        $result = $this->runArtisanRaw($arguments);
+
+        if (! $result->successful()) {
+            $this->newLine();
+            $this->components->error('Artisan command failed: artisan '.implode(' ', $arguments));
+            $this->line($result->errorOutput() ?: $result->output());
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<int, string>  $arguments
+     */
+    protected function runArtisanRaw(array $arguments): \Illuminate\Contracts\Process\ProcessResult
+    {
+        $cmd = array_merge([PHP_BINARY, base_path('artisan')], $arguments);
+
+        return Process::path(base_path())->timeout(900)->run($cmd);
     }
 
     /**

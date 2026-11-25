@@ -4,8 +4,10 @@ namespace Celios\Core\Http\Controllers;
 
 use Celios\Core\Enums\PageType;
 use Celios\Core\Models\Page;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Cache;
 
 class CmsPageController extends Controller
 {
@@ -25,13 +27,76 @@ class CmsPageController extends Controller
 
     public function render($locale = null, $slug = null)
     {
+        $isPreview = request()->has('preview') && auth()->check();
+
+        if ($isPreview) {
+            [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
+        } else {
+            $version = Page::cacheVersion();
+            $cacheKey = 'cms_page_resolve_v'.$version.'_'.md5(($locale ?? '').'_'.($slug ?? ''));
+
+            try {
+                $cached = Cache::remember($cacheKey, 86400, function () use ($locale, $slug) {
+                    [$resolvedPage, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
+
+                    return [
+                        'page' => $resolvedPage,
+                        'locale' => $resolvedLocale,
+                    ];
+                });
+
+                $page = $cached['page'];
+                $resolvedLocale = $cached['locale'];
+            } catch (\Throwable $e) {
+                if ($e instanceof ModelNotFoundException) {
+                    throw $e;
+                }
+                [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
+            }
+        }
+
+        if ($resolvedLocale) {
+            App::setLocale($resolvedLocale);
+        }
+
+        // KORAK 4: Preview logika i slanje u Blade
+        $activeRevision = null;
+        $pageContent = $page->content;
+
+        if ($isPreview) {
+            if (request()->filled('revision_id')) {
+                $activeRevision = $page->revisions()->with('user')->find(request('revision_id'));
+                if ($activeRevision) {
+                    $pageContent = $activeRevision->content;
+                }
+            } else {
+                $pageContent = $page->draft_content ?? $page->content;
+            }
+        }
+
+        return view('cms.render', [
+            'page' => $page,
+            'content' => $pageContent,
+            'activeRevision' => $activeRevision,
+        ]);
+    }
+
+    /**
+     * Resolves the Page model and active locale based on URL parameters.
+     *
+     * @return array{0: Page, 1: string|null}
+     */
+    protected function resolvePageAndLocale(?string $locale = null, ?string $slug = null): array
+    {
         $supportedLocales = function_exists('active_locale_codes')
             ? active_locale_codes()
             : array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano']));
         $page = null;
+        $resolvedLocale = null;
 
         // KORAK 1: Ako je eksplicitno prosleđen jezik kao prvi parametar (npr. /en/test ili /en)
         if (in_array($locale, $supportedLocales)) {
+            $resolvedLocale = $locale;
             App::setLocale($locale);
             $currentLocale = $locale;
 
@@ -73,6 +138,7 @@ class CmsPageController extends Controller
                 // i prebacujemo ceo sajt na taj jezik!
                 foreach ($supportedLocales as $lang) {
                     if ($page->getTranslation('slug', $lang) === $targetSlug) {
+                        $resolvedLocale = $lang;
                         App::setLocale($lang);
                         break;
                     }
@@ -80,25 +146,6 @@ class CmsPageController extends Controller
             }
         }
 
-        // KORAK 4: Preview logika i slanje u Blade
-        $activeRevision = null;
-        $pageContent = $page->content;
-
-        if (request()->has('preview') && auth()->check()) {
-            if (request()->filled('revision_id')) {
-                $activeRevision = $page->revisions()->with('user')->find(request('revision_id'));
-                if ($activeRevision) {
-                    $pageContent = $activeRevision->content;
-                }
-            } else {
-                $pageContent = $page->draft_content ?? $page->content;
-            }
-        }
-
-        return view('cms.render', [
-            'page' => $page,
-            'content' => $pageContent,
-            'activeRevision' => $activeRevision,
-        ]);
+        return [$page, $resolvedLocale];
     }
 }

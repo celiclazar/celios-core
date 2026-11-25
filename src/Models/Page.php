@@ -6,6 +6,7 @@ use Celios\Core\Enums\PageType;
 use Celios\Core\Traits\HasLocalizedDisplay;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 use Spatie\Translatable\HasTranslations;
 
 class Page extends Model
@@ -34,6 +35,30 @@ class Page extends Model
         'is_visible' => 'boolean',
         'draft_content' => 'array',
     ];
+
+    /**
+     * Get the current CMS pages cache version.
+     */
+    public static function cacheVersion(): int
+    {
+        return (int) Cache::get('cms_pages_cache_version', 1);
+    }
+
+    /**
+     * Increment the CMS pages cache version to invalidate cached pages and routes.
+     */
+    public static function incrementCacheVersion(): void
+    {
+        try {
+            if (Cache::has('cms_pages_cache_version')) {
+                Cache::increment('cms_pages_cache_version');
+            } else {
+                Cache::forever('cms_pages_cache_version', 2);
+            }
+        } catch (\Throwable $e) {
+            // Ignore cache failure
+        }
+    }
 
     protected static function booted(): void
     {
@@ -67,10 +92,18 @@ class Page extends Model
             }
         });
 
+        static::saved(function () {
+            static::incrementCacheVersion();
+        });
+
         static::deleting(function (Page $page) {
             if ($page->isSystem()) {
                 throw new \RuntimeException('System and legal pages cannot be deleted.');
             }
+        });
+
+        static::deleted(function () {
+            static::incrementCacheVersion();
         });
     }
 
@@ -185,8 +218,16 @@ class Page extends Model
     public static function findByType(PageType|string $type): ?self
     {
         $val = $type instanceof PageType ? $type->value : $type;
+        $version = static::cacheVersion();
+        $cacheKey = "cms_page_by_type_v{$version}_{$val}";
 
-        return static::where('type', $val)->first();
+        try {
+            return Cache::remember($cacheKey, 86400, function () use ($val) {
+                return static::where('type', $val)->first();
+            });
+        } catch (\Throwable $e) {
+            return static::where('type', $val)->first();
+        }
     }
 
     public static function urlForType(PageType|string $type, ?string $locale = null): ?string

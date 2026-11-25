@@ -2,6 +2,7 @@
 
 namespace Celios\Core;
 
+use Celios\Core\Console\Commands\CeliosAssetsCommand;
 use Celios\Core\Console\Commands\GenerateSitemapCommand;
 use Celios\Core\Console\Commands\InstallCeliosCommand;
 use Celios\Core\Console\Commands\MakeModuleCommand;
@@ -12,6 +13,9 @@ use Celios\Core\Enums\PageType;
 use Celios\Core\Filament\Traits\HasModuleToggle;
 use Celios\Core\Providers\ModuleServiceProvider;
 use Celios\Core\Services\ModuleManager;
+use Celios\Core\Support\Assets\CeliosAssets;
+use Celios\Core\Support\Assets\CssGenerator;
+use Celios\Core\Support\Themes\ThemePaletteRegistry;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -31,7 +35,18 @@ class CeliosServiceProvider extends ServiceProvider
         $this->app->scoped('filament-shield', fn (): \Celios\Core\Services\Shield\CeliosShield => new \Celios\Core\Services\Shield\CeliosShield);
 
 
+        // Asset & Theme Palette registries (packages register styles and palettes here)
+        $this->app->singleton(ThemePaletteRegistry::class);
+        $this->app->alias(ThemePaletteRegistry::class, 'celios.themes');
+        $this->app->singleton(CeliosAssets::class);
+        $this->app->alias(CeliosAssets::class, 'celios.assets');
+        $this->app->singleton(CssGenerator::class);
+
         // 1. Auto-merge Core configs
+        if (file_exists(__DIR__.'/../config/celios.php')) {
+            $this->mergeConfigFrom(__DIR__.'/../config/celios.php', 'celios');
+        }
+
         if (file_exists(__DIR__.'/../config/modules.php')) {
             $this->mergeConfigFrom(__DIR__.'/../config/modules.php', 'modules');
         }
@@ -139,6 +154,14 @@ class CeliosServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // 0. Admin/frontend styles, health checks, language switch and model observers
+        if ($this->app->runningInConsole()) {
+            $this->registerAssets();
+        }
+        $this->registerHealthChecks();
+        $this->configureLanguageSwitch();
+        $this->registerObservers();
+
         // 1. Load Core Migrations
         if (is_dir(__DIR__.'/../database/migrations')) {
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
@@ -243,6 +266,7 @@ class CeliosServiceProvider extends ServiceProvider
             $this->commands([
                 InstallCeliosCommand::class,
                 UpdateCeliosCommand::class,
+                CeliosAssetsCommand::class,
                 ReleaseCeliosCommand::class,
                 GenerateSitemapCommand::class,
                 MakeModuleCommand::class,
@@ -253,10 +277,14 @@ class CeliosServiceProvider extends ServiceProvider
                 __DIR__.'/../config/locales.php' => config_path('locales.php'),
                 __DIR__.'/../config/sitemap.php' => config_path('sitemap.php'),
                 __DIR__.'/../config/security.php' => config_path('security.php'),
+                __DIR__.'/../config/celios.php' => config_path('celios.php'),
             ], 'celios-config');
 
+            // Thin, project-owned CSS entry points. Celios styles are pulled in through the
+            // generated celios.css files (php artisan celios:assets) and are never copied.
             $this->publishes([
-                __DIR__.'/../resources/css/filament/admin/theme.css' => resource_path('css/filament/admin/theme.css'),
+                __DIR__.'/../stubs/admin-theme.css.stub' => resource_path('css/filament/admin/theme.css'),
+                __DIR__.'/../stubs/app.css.stub' => resource_path('css/app.css'),
             ], 'celios-theme');
 
             $this->publishes([
@@ -271,5 +299,124 @@ class CeliosServiceProvider extends ServiceProvider
                 __DIR__.'/../database/migrations' => database_path('migrations'),
             ], 'celios-migrations');
         }
+    }
+
+    /**
+     * Register the admin (Filament) and frontend styles & Tailwind sources shipped by Celios core.
+     * Modules add their own styles via app(CeliosAssets::class) in their ServiceProviders.
+     */
+    protected function registerAssets(): void
+    {
+        $assets = $this->app->make(CeliosAssets::class);
+
+        // Admin: Filament base theme first, then plugin CSS, Celios styles last (they override).
+        if ($filamentTheme = CeliosAssets::vendorPath('filament/filament', 'resources/css/theme.css')) {
+            $assets->adminStyle($filamentTheme, 0);
+        }
+
+        if ($curatorCss = CeliosAssets::vendorPath('awcodes/filament-curator', 'resources/css/plugin.css')) {
+            $assets->adminStyle($curatorCss, 10);
+        }
+
+        $assets->adminStyle(__DIR__.'/../resources/css/admin/celios-admin.css', 100);
+
+        // Admin & Frontend: Tailwind sources of every Celios package / module in this installation.
+        foreach (CeliosAssets::packageRoots() as $root) {
+            $assets->adminSource($root.'/*/resources/views/**/*.blade.php');
+            $assets->adminSource($root.'/*/src/**/*.php');
+            $assets->adminSource($root.'/*/Filament/**/*.php');
+            $assets->adminSource($root.'/*/Resources/views/**/*.blade.php');
+
+            $assets->frontendSource($root.'/*/resources/views/**/*.blade.php');
+            $assets->frontendSource($root.'/*/Resources/views/**/*.blade.php');
+            $assets->frontendSource($root.'/*/src/**/*.php');
+        }
+
+        if (is_dir(base_path('themes'))) {
+            $assets->frontendSource(base_path('themes/**/*.blade.php'));
+        }
+
+        $assets->adminSource(base_path('app/Providers/Filament/**/*'));
+        $assets->adminSource(base_path('app/Filament/**/*'));
+        $assets->adminSource(resource_path('views/**/*.blade.php'));
+
+        foreach ([
+            'filament/filament' => '../**/*.blade.php',
+            'awcodes/filament-curator' => 'resources/**/*.blade.php',
+            'bezhansalleh/filament-shield' => 'resources/**/*.blade.php',
+            'bezhansalleh/filament-language-switch' => 'resources/**/*.blade.php',
+        ] as $package => $glob) {
+            if ($base = CeliosAssets::vendorPath($package)) {
+                $assets->adminSource(
+                    $package === 'filament/filament' ? dirname($base).'/**/*.blade.php' : $base.'/'.$glob
+                );
+            }
+        }
+
+        // Frontend: theme variables ([data-frontend-theme]) and ambient logo backlight.
+        $assets->frontendStyle(__DIR__.'/../resources/css/frontend/celios-themes.css', 100);
+    }
+
+    protected function registerHealthChecks(): void
+    {
+        if (! config('celios.health.enabled', true) || ! class_exists(\Spatie\Health\Facades\Health::class)) {
+            return;
+        }
+
+        $checks = [
+            \Spatie\Health\Checks\Checks\DatabaseCheck::new(),
+            \Spatie\Health\Checks\Checks\UsedDiskSpaceCheck::new()
+                ->warnWhenUsedSpaceIsAbovePercentage((int) config('celios.health.disk_warn_percentage', 70))
+                ->failWhenUsedSpaceIsAbovePercentage((int) config('celios.health.disk_fail_percentage', 90)),
+            \Spatie\Health\Checks\Checks\DebugModeCheck::new(),
+            \Spatie\Health\Checks\Checks\EnvironmentCheck::new(),
+        ];
+
+        if ($pingUrl = config('celios.health.ping_url')) {
+            $checks[] = \Spatie\Health\Checks\Checks\PingCheck::new()->url($pingUrl)->label('Internet Connection');
+        }
+
+        if (class_exists(\Spatie\CpuLoadHealthCheck\CpuLoadCheck::class) && PHP_OS_FAMILY === 'Linux') {
+            $checks[] = \Spatie\CpuLoadHealthCheck\CpuLoadCheck::new()
+                ->failWhenLoadIsHigherInTheLast15Minutes((float) config('celios.health.cpu_load_max_15m', 2));
+        }
+
+        \Spatie\Health\Facades\Health::checks($checks);
+    }
+
+    protected function configureLanguageSwitch(): void
+    {
+        if (! class_exists(\BezhanSalleh\LanguageSwitch\LanguageSwitch::class)) {
+            return;
+        }
+
+        \BezhanSalleh\LanguageSwitch\LanguageSwitch::configureUsing(function (\BezhanSalleh\LanguageSwitch\LanguageSwitch $switch) {
+            $switch
+                ->locales(fn () => active_locale_codes())
+                ->labels(fn () => active_locales())
+                ->circular();
+        });
+
+        // Ensure Filament admin Livewire updates (/livewire/update) preserve the selected
+        // LanguageSwitch locale instead of falling back to the default app/frontend locale.
+        if (class_exists(\Livewire\Livewire::class)
+            && class_exists(\BezhanSalleh\LanguageSwitch\Http\Middleware\SwitchLanguageLocale::class)) {
+            \Livewire\Livewire::addPersistentMiddleware([
+                \BezhanSalleh\LanguageSwitch\Http\Middleware\SwitchLanguageLocale::class,
+            ]);
+        }
+    }
+
+    protected function registerObservers(): void
+    {
+        if (! config('celios.observers.enabled', true)) {
+            return;
+        }
+
+        \Celios\Core\Models\MenuItem::observe(\Celios\Core\Observers\MenuItemObserver::class);
+        \Celios\Core\Models\Page::observe(\Celios\Core\Observers\SitemapObserver::class);
+        \Celios\Core\Models\Post::observe(\Celios\Core\Observers\SitemapObserver::class);
+        \Celios\Core\Models\Category::observe(\Celios\Core\Observers\SitemapObserver::class);
+        \Celios\Core\Models\Setting::observe(\Celios\Core\Observers\SitemapObserver::class);
     }
 }

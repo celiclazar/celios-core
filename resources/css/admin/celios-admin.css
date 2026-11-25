@@ -1,18 +1,8 @@
-@import '../../../../vendor/filament/filament/resources/css/theme.css';
-@import '../../../../vendor/awcodes/filament-curator/resources/css/plugin.css';
-@import '../../../../vendor/saade/filament-fullcalendar/resources/css/filament-fullcalendar.css';
-
-@variant dark (&:where(.dark, .dark *));
-
-@source '../../../../packages/*/resources/views/**/*.blade.php';
-@source '../../../../packages/*/src/Filament/**/*';
-@source '../../../../app/Providers/Filament/**/*';
-@source '../../../../resources/views/**/*.blade.php';
-@source '../../../../vendor/filament/**/*.blade.php';
-@source '../../../../vendor/awcodes/filament-curator/resources/**/*.blade.php';
-@source '../../../../vendor/bezhansalleh/filament-shield/resources/**/*.blade.php';
-@source '../../../../vendor/bezhansalleh/filament-language-switch/resources/**/*.blade.php';
-@source '../../../../vendor/saade/filament-fullcalendar/resources/views/**/*.blade.php';
+/*
+ * Celios CMS - Admin panel styles (themes, sidebar, branding).
+ * Loaded through the generated resources/css/filament/admin/celios.css file.
+ * Do not @import Filament or declare @source here; `php artisan celios:assets` handles that.
+ */
 
 /* Hide tree dots and connecting vertical lines in sidebar */
 .fi-sidebar-item-grouped-border {
@@ -741,7 +731,8 @@ body.fi-body {
     display: flex !important;
     color: var(--brand-on-surface-variant) !important;
     opacity: 0.7;
-    transition: transform 0.2s ease, opacity 0.2s ease;
+    rotate: 0deg;
+    transition: rotate 0.2s ease, opacity 0.2s ease;
 }
 
 .fi-sidebar-group.fi-collapsible .fi-sidebar-group-collapse-btn:hover {
@@ -749,7 +740,7 @@ body.fi-body {
 }
 
 .fi-sidebar-group.fi-collapsed .fi-sidebar-group-collapse-btn {
-    transform: rotate(180deg) !important;
+    rotate: 180deg;
 }
 
 /* Active Navigation Item (Dashboard, Categories, Pages, Posts, etc.) */

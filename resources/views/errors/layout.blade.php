@@ -22,7 +22,7 @@
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', $locale) }}" 
-      class="{{ in_array($theme, ['modern-builder', 'midnight']) ? 'dark' : '' }}" 
+      class="{{ is_dark_frontend_theme($theme) ? 'dark' : '' }}" 
       data-frontend-theme="{{ $theme }}">
 <head>
     <meta charset="utf-8">
@@ -41,8 +41,8 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
             <a href="{{ url('/' . $locale) }}" class="flex items-center gap-3 focus:outline-none group">
                 @if($hasCustomLogo && $logoLight)
-                    <img src="{{ $logoLight }}" alt="{{ $siteName }}" class="h-9 w-auto max-w-[180px] object-contain dark:hidden [html[data-frontend-theme='modern-builder']_&]:hidden [html[data-frontend-theme='midnight']_&]:hidden" />
-                    <img src="{{ $logoDark ?: $logoLight }}" alt="{{ $siteName }}" class="h-9 w-auto max-w-[180px] object-contain brand-logo-ambient hidden dark:block [html[data-frontend-theme='modern-builder']_&]:block [html[data-frontend-theme='midnight']_&]:block" />
+                    <img src="{{ $logoLight }}" alt="{{ $siteName }}" class="h-9 w-auto max-w-[180px] object-contain dark:hidden" />
+                    <img src="{{ $logoDark ?: $logoLight }}" alt="{{ $siteName }}" class="h-9 w-auto max-w-[180px] object-contain brand-logo-ambient hidden dark:block" />
                 @else
                     <span class="w-9 h-9 rounded-xl bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-sm">
                         {{ mb_strtoupper(mb_substr($siteName, 0, 1)) }}

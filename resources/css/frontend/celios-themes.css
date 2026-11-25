@@ -1,0 +1,283 @@
+/*
+ * Celios CMS - Frontend themes (CSS variables per [data-frontend-theme]).
+ * Loaded through the generated resources/css/celios.css file.
+ */
+
+/* ==========================================================================
+   FRONTEND INDEPENDENT THEMES
+   1. Ocean Blue (Default)
+   2. Emerald Forest
+   3. Midnight Obsidian
+   4. The Modern Builder
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Theme 1: Ocean Blue (Default)
+   -------------------------------------------------------------------------- */
+:root,
+[data-frontend-theme="ocean"] {
+    --color-surface: #f9f9ff;
+    --color-surface-bright: #f9f9ff;
+    --color-surface-dim: #c9daff;
+    --color-surface-container-lowest: #ffffff;
+    --color-surface-container-low: #f0f3ff;
+    --color-surface-container: #e8eeff;
+    --color-surface-container-high: #dfe8ff;
+    --color-surface-container-highest: #d6e3ff;
+    --color-surface-variant: #d6e3ff;
+    --color-surface-tint: #2a5fa8;
+
+    --color-on-surface: #1c3255;
+    --color-on-surface-variant: #4a5f85;
+    --color-on-background: #1c3255;
+    --color-inverse-surface: #040e20;
+    --color-inverse-on-surface: #929db5;
+
+    --color-primary: #2a5fa8;
+    --color-primary-dim: #19529b;
+    --color-primary-container: #a1c2ff;
+    --color-on-primary: #f8f8ff;
+    --color-on-primary-container: #003b7a;
+    --color-primary-fixed: #a1c2ff;
+    --color-primary-fixed-dim: #89b4ff;
+    --color-on-primary-fixed: #002754;
+    --color-on-primary-fixed-variant: #00448a;
+    --color-inverse-primary: #80aefd;
+
+    --color-secondary: #406755;
+    --color-secondary-dim: #345b49;
+    --color-secondary-container: #cffbe3;
+    --color-on-secondary: #e6fff0;
+    --color-on-secondary-container: #3b6250;
+    --color-secondary-fixed: #cffbe3;
+    --color-secondary-fixed-dim: #c1ecd5;
+    --color-on-secondary-fixed: #284f3e;
+    --color-on-secondary-fixed-variant: #456c5a;
+
+    --color-tertiary: #006d46;
+    --color-tertiary-dim: #00603d;
+    --color-tertiary-container: #95fdc4;
+    --color-on-tertiary: #e6ffed;
+    --color-on-tertiary-container: #00623e;
+    --color-tertiary-fixed: #95fdc4;
+    --color-tertiary-fixed-dim: #87efb7;
+    --color-on-tertiary-fixed: #004d30;
+    --color-on-tertiary-fixed-variant: #006d46;
+
+    --color-outline: #667ba2;
+    --color-outline-variant: #9db2dd;
+
+    --color-error: #ac3434;
+    --color-error-dim: #70030f;
+    --color-error-container: #f56965;
+    --color-on-error: #fff7f6;
+    --color-on-error-container: #65000b;
+}
+
+/* --------------------------------------------------------------------------
+   Theme 2: Emerald Forest
+   -------------------------------------------------------------------------- */
+[data-frontend-theme="emerald"] {
+    --color-surface: #f4fbf7;
+    --color-surface-bright: #f4fbf7;
+    --color-surface-dim: #d1fae5;
+    --color-surface-container-lowest: #ffffff;
+    --color-surface-container-low: #edfcf2;
+    --color-surface-container: #dcfce7;
+    --color-surface-container-high: #bbf7d0;
+    --color-surface-container-highest: #86efac;
+    --color-surface-variant: #bbf7d0;
+    --color-surface-tint: #059669;
+
+    --color-on-surface: #064e3b;
+    --color-on-surface-variant: #047857;
+    --color-on-background: #064e3b;
+    --color-inverse-surface: #022c22;
+    --color-inverse-on-surface: #a7f3d0;
+
+    --color-primary: #059669;
+    --color-primary-dim: #047857;
+    --color-primary-container: #a7f3d0;
+    --color-on-primary: #ffffff;
+    --color-on-primary-container: #022c22;
+    --color-primary-fixed: #a7f3d0;
+    --color-primary-fixed-dim: #6ee7b7;
+    --color-on-primary-fixed: #022c22;
+    --color-on-primary-fixed-variant: #064e3b;
+    --color-inverse-primary: #34d399;
+
+    --color-secondary: #0284c7;
+    --color-secondary-dim: #0369a1;
+    --color-secondary-container: #e0f2fe;
+    --color-on-secondary: #ffffff;
+    --color-on-secondary-container: #0c4a6e;
+    --color-secondary-fixed: #bae6fd;
+    --color-secondary-fixed-dim: #7dd3fc;
+    --color-on-secondary-fixed: #082f49;
+    --color-on-secondary-fixed-variant: #0369a1;
+
+    --color-tertiary: #0d9488;
+    --color-tertiary-dim: #0f766e;
+    --color-tertiary-container: #ccfbf1;
+    --color-on-tertiary: #ffffff;
+    --color-on-tertiary-container: #134e4a;
+    --color-tertiary-fixed: #99f6e4;
+    --color-tertiary-fixed-dim: #5eead4;
+    --color-on-tertiary-fixed: #134e4a;
+    --color-on-tertiary-fixed-variant: #0f766e;
+
+    --color-outline: #10b981;
+    --color-outline-variant: #6ee7b7;
+
+    --color-error: #e11d48;
+    --color-error-dim: #be123c;
+    --color-error-container: #ffe4e6;
+    --color-on-error: #ffffff;
+    --color-on-error-container: #881337;
+}
+
+/* --------------------------------------------------------------------------
+   Theme 3: Midnight Obsidian
+   -------------------------------------------------------------------------- */
+[data-frontend-theme="midnight"],
+[data-frontend-theme="obsidian"] {
+    --color-surface: #09090b;
+    --color-surface-bright: #18181b;
+    --color-surface-dim: #040405;
+    --color-surface-container-lowest: #050507;
+    --color-surface-container-low: #0e0e11;
+    --color-surface-container: #18181b;
+    --color-surface-container-high: #27272a;
+    --color-surface-container-highest: #3f3f46;
+    --color-surface-variant: #27272a;
+    --color-surface-tint: #818cf8;
+
+    --color-on-surface: #f4f4f5;
+    --color-on-surface-variant: #a1a1aa;
+    --color-on-background: #f4f4f5;
+    --color-inverse-surface: #f4f4f5;
+    --color-inverse-on-surface: #18181b;
+
+    --color-primary: #818cf8;
+    --color-primary-dim: #6366f1;
+    --color-primary-container: #312e81;
+    --color-on-primary: #ffffff;
+    --color-on-primary-container: #e0e7ff;
+    --color-primary-fixed: #c7d2fe;
+    --color-primary-fixed-dim: #a5b4fc;
+    --color-on-primary-fixed: #1e1b4b;
+    --color-on-primary-fixed-variant: #3730a3;
+    --color-inverse-primary: #4f46e5;
+
+    --color-secondary: #38bdf8;
+    --color-secondary-dim: #0284c7;
+    --color-secondary-container: #0c4a6e;
+    --color-on-secondary: #082f49;
+    --color-on-secondary-container: #e0f2fe;
+    --color-secondary-fixed: #bae6fd;
+    --color-secondary-fixed-dim: #7dd3fc;
+    --color-on-secondary-fixed: #082f49;
+    --color-on-secondary-fixed-variant: #0369a1;
+
+    --color-tertiary: #34d399;
+    --color-tertiary-dim: #10b981;
+    --color-tertiary-container: #064e3b;
+    --color-on-tertiary: #022c22;
+    --color-on-tertiary-container: #d1fae5;
+    --color-tertiary-fixed: #a7f3d0;
+    --color-tertiary-fixed-dim: #6ee7b7;
+    --color-on-tertiary-fixed: #022c22;
+    --color-on-tertiary-fixed-variant: #065f46;
+
+    --color-outline: #52525b;
+    --color-outline-variant: #3f3f46;
+
+    --color-error: #f87171;
+    --color-error-dim: #ef4444;
+    --color-error-container: #7f1d1d;
+    --color-on-error: #450a0a;
+    --color-on-error-container: #fee2e2;
+}
+
+/* --------------------------------------------------------------------------
+   Theme 4: The Modern Builder
+   -------------------------------------------------------------------------- */
+[data-frontend-theme="modern-builder"] {
+    --color-surface: #18181b;
+    --color-surface-bright: #27272a;
+    --color-surface-dim: #09090b;
+    --color-surface-container-lowest: #050507;
+    --color-surface-container-low: #111114;
+    --color-surface-container: #18181b;
+    --color-surface-container-high: #27272a;
+    --color-surface-container-highest: #3f3f46;
+    --color-surface-variant: #27272a;
+    --color-surface-tint: #10b981;
+
+    --color-on-surface: #f4f4f5;
+    --color-on-surface-variant: #a1a1aa;
+    --color-on-background: #f4f4f5;
+    --color-inverse-surface: #f4f4f5;
+    --color-inverse-on-surface: #18181b;
+
+    --color-primary: #10b981;
+    --color-primary-dim: #059669;
+    --color-primary-container: #064e3b;
+    --color-on-primary: #ffffff;
+    --color-on-primary-container: #d1fae5;
+    --color-primary-fixed: #a7f3d0;
+    --color-primary-fixed-dim: #6ee7b7;
+    --color-on-primary-fixed: #022c22;
+    --color-on-primary-fixed-variant: #064e3b;
+    --color-inverse-primary: #34d399;
+
+    --color-secondary: #34d399;
+    --color-secondary-dim: #10b981;
+    --color-secondary-container: #064e3b;
+    --color-on-secondary: #022c22;
+    --color-on-secondary-container: #d1fae5;
+    --color-secondary-fixed: #a7f3d0;
+    --color-secondary-fixed-dim: #6ee7b7;
+    --color-on-secondary-fixed: #022c22;
+    --color-on-secondary-fixed-variant: #065f46;
+
+    --color-tertiary: #059669;
+    --color-tertiary-dim: #047857;
+    --color-tertiary-container: #064e3b;
+    --color-on-tertiary: #ffffff;
+    --color-on-tertiary-container: #a7f3d0;
+    --color-tertiary-fixed: #a7f3d0;
+    --color-tertiary-fixed-dim: #6ee7b7;
+    --color-on-tertiary-fixed: #022c22;
+    --color-on-tertiary-fixed-variant: #064e3b;
+
+    --color-outline: #3f3f46;
+    --color-outline-variant: #27272a;
+
+    --color-error: #f87171;
+    --color-error-dim: #ef4444;
+    --color-error-container: #7f1d1d;
+    --color-on-error: #450a0a;
+    --color-on-error-container: #fee2e2;
+}
+
+/* --------------------------------------------------------------------------
+   Ambient Brand Logo Contrast Backlight (Option 2)
+   Lifts dark obsidian logo elements off dark navigation backgrounds
+   -------------------------------------------------------------------------- */
+.brand-logo-ambient,
+.dark .brand-logo-ambient,
+[data-frontend-theme="modern-builder"] .brand-logo-ambient,
+[data-frontend-theme="midnight"] .brand-logo-ambient {
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85))
+            drop-shadow(0 0 7px rgba(255, 255, 255, 0.35))
+            drop-shadow(0 0 16px rgba(16, 185, 129, 0.3));
+    transition: filter 0.3s ease, transform 0.2s ease;
+}
+
+.brand-logo-ambient:hover {
+    filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 1))
+            drop-shadow(0 0 10px rgba(255, 255, 255, 0.5))
+            drop-shadow(0 0 22px rgba(16, 185, 129, 0.45));
+}
+

@@ -1,0 +1,12 @@
+/* celios-stub: 1 */
+
+/*
+ * Filament admin theme entry point.
+ *
+ * All Celios admin styles (themes, sidebar, branding, plugin CSS) come from
+ * ./celios.css, which `php artisan celios:assets` regenerates on every
+ * `celios:update`. Do not copy Celios styles into this file.
+ */
+@import './celios.css';
+
+/* ---- celios:project-styles - project-specific admin styles below (kept on celios:update) ---- */

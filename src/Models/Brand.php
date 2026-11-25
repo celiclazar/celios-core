@@ -2,7 +2,6 @@
 
 namespace Celios\Core\Models;
 
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Cache;
@@ -50,6 +49,56 @@ class Brand extends Model
         ];
     }
 
+    /**
+     * Keys of bound brand instances registered in the application container during the current request.
+     *
+     * @var array<string>
+     */
+    protected static array $boundBrandContainerKeys = [];
+
+    /**
+     * Clear the in-memory memoized brand instances.
+     */
+    public static function clearResolvedInstances(): void
+    {
+        foreach (static::$boundBrandContainerKeys as $key) {
+            try {
+                if (app()->bound($key)) {
+                    app()->forgetInstance($key);
+                }
+            } catch (\Throwable $e) {
+                // Ignore if container is destroyed
+            }
+        }
+        static::$boundBrandContainerKeys = [];
+    }
+
+    /**
+     * Get the current brand cache version.
+     */
+    public static function cacheVersion(): int
+    {
+        return (int) Cache::get('brand_cache_version', 1);
+    }
+
+    /**
+     * Increment the brand cache version to invalidate cached brand lookups without flushing other caches.
+     */
+    public static function incrementCacheVersion(): void
+    {
+        static::clearResolvedInstances();
+
+        try {
+            if (Cache::has('brand_cache_version')) {
+                Cache::increment('brand_cache_version');
+            } else {
+                Cache::forever('brand_cache_version', 2);
+            }
+        } catch (\Throwable $e) {
+            // Ignore cache failure
+        }
+    }
+
     protected static function booted(): void
     {
         static::saving(function (Brand $brand) {
@@ -60,11 +109,11 @@ class Brand extends Model
         });
 
         static::saved(function () {
-            Cache::flush(); // Flush relevant brand cache
+            static::incrementCacheVersion();
         });
 
         static::deleted(function () {
-            Cache::flush();
+            static::incrementCacheVersion();
         });
     }
 
@@ -134,10 +183,23 @@ class Brand extends Model
     public static function current(?string $domain = null): ?self
     {
         $domain = $domain ?: (app()->runningInConsole() ? null : request()?->getHost());
-        $cacheKey = 'brand_current_id_'.($domain ?: 'default');
+        $containerKey = 'celios.current_brand.'.($domain ?: '__default__');
 
         try {
-            $brandId = Cache::remember($cacheKey, 3600, function () use ($domain) {
+            if (app()->bound($containerKey)) {
+                return app($containerKey);
+            }
+        } catch (\Throwable $e) {
+            // Container not available
+        }
+
+        $version = static::cacheVersion();
+        $cacheKey = 'brand_resolved_v'.$version.'_'.($domain ?: 'default');
+
+        try {
+            $brand = Cache::remember($cacheKey, 3600, function () use ($domain) {
+                $matchedId = null;
+
                 if ($domain) {
                     $matchedId = static::query()
                         ->where('is_active', true)
@@ -146,33 +208,52 @@ class Brand extends Model
                                 ->orWhereJsonContains('domains', $domain);
                         })
                         ->value('id');
-
-                    if ($matchedId) {
-                        return $matchedId;
-                    }
                 }
 
-                return static::query()
-                    ->where('is_default', true)
-                    ->where('is_active', true)
-                    ->value('id')
-                    ?? static::query()->where('is_active', true)->value('id');
+                if (! $matchedId) {
+                    $matchedId = static::query()
+                        ->where('is_default', true)
+                        ->where('is_active', true)
+                        ->value('id')
+                        ?? static::query()->where('is_active', true)->value('id');
+                }
+
+                if ($matchedId) {
+                    return static::with(['logoLight', 'logoDark', 'faviconMedia'])->find($matchedId);
+                }
+
+                return null;
             });
 
-            if ($brandId) {
-                $brand = static::with(['logoLight', 'logoDark', 'faviconMedia'])->find($brandId);
-                if ($brand) {
-                    return $brand;
+            if ($brand !== null) {
+                try {
+                    app()->instance($containerKey, $brand);
+                    static::$boundBrandContainerKeys[] = $containerKey;
+                } catch (\Throwable $e) {
+                    // Ignore container write error
                 }
+
+                return $brand;
             }
         } catch (\Throwable $e) {
             // Fallback directly to database
         }
 
-        return static::with(['logoLight', 'logoDark', 'faviconMedia'])
+        $fallback = static::with(['logoLight', 'logoDark', 'faviconMedia'])
             ->where('is_default', true)
             ->where('is_active', true)
             ->first()
             ?? static::with(['logoLight', 'logoDark', 'faviconMedia'])->where('is_active', true)->first();
+
+        if ($fallback) {
+            try {
+                app()->instance($containerKey, $fallback);
+                static::$boundBrandContainerKeys[] = $containerKey;
+            } catch (\Throwable $e) {
+                // Ignore container write error
+            }
+        }
+
+        return $fallback;
     }
 }

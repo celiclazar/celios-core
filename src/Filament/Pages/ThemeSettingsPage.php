@@ -7,6 +7,7 @@ use Celios\Core\Models\Menu;
 use Celios\Core\Models\Setting;
 use Celios\Core\Services\ThemeInstallerService;
 use Celios\Core\Services\ThemeManager;
+use Celios\Core\Support\Themes\ThemePaletteRegistry;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
@@ -214,14 +215,8 @@ class ThemeSettingsPage extends Page
                     ->schema([
                         Radio::make('admin_theme')
                             ->label(__('themes.select_admin_theme'))
-                            ->options([
-                                'ocean' => __('themes.admin_theme_ocean'),
-                                'emerald' => __('themes.admin_theme_emerald'),
-                                'midnight' => __('themes.admin_theme_midnight'),
-                                'modern-builder' => __('themes.admin_theme_modern_builder'),
-                                'ravangrad' => __('themes.admin_theme_ravangrad'),
-                            ])
-                            ->default('ocean')
+                            ->options(fn () => app(ThemePaletteRegistry::class)->adminOptions())
+                            ->default(ThemePaletteRegistry::DEFAULT_THEME)
                             ->required(),
                     ]),
 
@@ -230,14 +225,8 @@ class ThemeSettingsPage extends Page
                     ->schema([
                         Radio::make('frontend_theme')
                             ->label(__('themes.select_frontend_palette'))
-                            ->options([
-                                'ocean' => __('themes.frontend_theme_ocean'),
-                                'emerald' => __('themes.frontend_theme_emerald'),
-                                'midnight' => __('themes.frontend_theme_midnight'),
-                                'modern-builder' => __('themes.frontend_theme_modern_builder'),
-                                'ravangrad' => __('themes.frontend_theme_ravangrad'),
-                            ])
-                            ->default('ocean')
+                            ->options(fn () => app(ThemePaletteRegistry::class)->frontendOptions())
+                            ->default(ThemePaletteRegistry::DEFAULT_THEME)
                             ->required(),
                     ]),
             ]);

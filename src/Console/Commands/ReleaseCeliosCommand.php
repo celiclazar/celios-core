@@ -14,16 +14,17 @@ class ReleaseCeliosCommand extends Command
      * @var string
      */
     protected $signature = 'celios:release
-                            {tag? : Release tag version (e.g. v1.0.5). Auto-increments patch version if omitted}
-                            {--package=* : Specific package(s) to release (core, crm, payment). Releases all if omitted}
-                            {--message= : Optional annotated tag message}';
+                            {tag? : Release tag version (e.g. v1.2.0). Auto-increments patch version if omitted}
+                            {--package=* : Specific package(s) to release (core, crm, payment, appointments). Releases all if omitted}
+                            {--message= : Optional annotated tag message}
+                            {--allow-dirty : Allow releasing even if uncommitted changes exist in target packages}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Split monorepo packages (core, crm, payment) and push release tags to GitHub';
+    protected $description = 'Split monorepo packages (core, crm, payment, appointments) and push release tags to GitHub';
 
     /**
      * Package definitions for subtree splitting.
@@ -64,50 +65,100 @@ class ReleaseCeliosCommand extends Command
             return Command::FAILURE;
         }
 
-        $tag = $this->argument('tag') ?: $this->detectNextTag();
-        if (! str_starts_with($tag, 'v')) {
-            $tag = 'v'.$tag;
-        }
-
         $selectedPackages = $this->option('package');
         $targets = empty($selectedPackages)
             ? $this->packages
             : array_intersect_key($this->packages, array_flip($selectedPackages));
 
         if (empty($targets)) {
-            $this->components->error('No valid packages selected. Available: core, crm, payment.');
+            $available = implode(', ', array_keys($this->packages));
+            $this->components->error("No valid packages selected. Available: {$available}.");
 
             return Command::FAILURE;
+        }
+
+        // Guard against releasing stale HEAD while edits remain uncommitted in target packages
+        if (! $this->option('allow-dirty')) {
+            $dirtyPaths = $this->findDirtyPackageChanges($targets);
+            if ($dirtyPaths !== []) {
+                $this->components->error('Uncommitted changes detected in target packages. Commit them before running celios:release (or pass --allow-dirty):');
+                foreach ($dirtyPaths as $line) {
+                    $this->line("  {$line}");
+                }
+
+                return Command::FAILURE;
+            }
+        }
+
+        $tag = $this->argument('tag') ?: $this->detectNextTag();
+        if (! str_starts_with($tag, 'v')) {
+            $tag = 'v'.$tag;
         }
 
         $this->components->info("Releasing Celios CMS [{$tag}]...");
 
         // 1. Tag and push monorepo
         $message = $this->option('message') ?: "Release {$tag}";
-        $this->components->task("Tagging monorepo with {$tag}", function () use ($tag, $message) {
-            $this->runShell("git tag -f -a {$tag} -m ".escapeshellarg($message));
+        $tagged = false;
+        $this->components->task("Tagging monorepo with {$tag}", function () use ($tag, $message, &$tagged) {
+            if (! $this->runShell("git tag -f -a {$tag} -m ".escapeshellarg($message))) {
+                return false;
+            }
 
-            return $this->runShell("git push origin {$tag} --force");
+            $tagged = $this->runShell("git push origin {$tag} --force");
+
+            return $tagged;
         });
 
-        // 2. Subtree split & push each package
+        if (! $tagged) {
+            return Command::FAILURE;
+        }
+
+        // 2. Subtree split & push each package (using direct commit SHA, no stale split-* branches)
+        $allSucceeded = true;
+
         foreach ($targets as $name => $config) {
             if (! File::isDirectory(base_path($config['prefix']))) {
                 continue;
             }
 
-            $splitBranch = "split-{$name}";
+            $ok = false;
+            $this->components->task("Splitting and pushing [celios/{$name}] ({$tag})", function () use ($config, $tag, &$ok) {
+                $splitResult = Process::path(base_path())->timeout(600)->run("git subtree split --prefix={$config['prefix']}");
 
-            $this->components->task("Splitting and pushing [celios/{$name}] ({$tag})", function () use ($config, $splitBranch, $tag) {
-                if (! $this->runShell("git subtree split --prefix={$config['prefix']} -b {$splitBranch}")) {
+                if (! $splitResult->successful()) {
+                    $this->newLine();
+                    $this->components->error("Failed: git subtree split --prefix={$config['prefix']}");
+                    $this->line($splitResult->errorOutput() ?: $splitResult->output());
+
                     return false;
                 }
 
-                $pushedBranch = $this->runShell("git push {$config['repo']} {$splitBranch}:{$config['branch']} --force");
-                $pushedTag = $this->runShell("git push {$config['repo']} {$splitBranch}:refs/tags/{$tag} --force");
+                $sha = trim($splitResult->output());
+                if ($sha === '') {
+                    $this->newLine();
+                    $this->components->error("Empty commit SHA returned for {$config['prefix']}");
 
-                return $pushedBranch && $pushedTag;
+                    return false;
+                }
+
+                $pushedBranch = $this->runShell("git push {$config['repo']} {$sha}:refs/heads/{$config['branch']} --force");
+                $pushedTag = $this->runShell("git push {$config['repo']} {$sha}:refs/tags/{$tag} --force");
+
+                $ok = $pushedBranch && $pushedTag;
+
+                return $ok;
             });
+
+            if (! $ok) {
+                $allSucceeded = false;
+            }
+        }
+
+        if (! $allSucceeded) {
+            $this->components->error("One or more packages failed to release for [{$tag}].");
+
+            return Command::FAILURE;
         }
 
         $this->newLine();
@@ -117,12 +168,28 @@ class ReleaseCeliosCommand extends Command
     }
 
     /**
+     * @param  array<string, array{prefix: string, repo: string, branch: string}>  $targets
+     * @return array<int, string>
+     */
+    protected function findDirtyPackageChanges(array $targets): array
+    {
+        $prefixes = array_map(fn (array $config) => escapeshellarg($config['prefix']), $targets);
+        $result = Process::path(base_path())->run('git status --porcelain -- '.implode(' ', $prefixes));
+
+        if (! $result->successful()) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map('trim', explode("\n", $result->output()))));
+    }
+
+    /**
      * Auto-detect the next patch version from git tags.
      */
     protected function detectNextTag(): string
     {
         $result = Process::path(base_path())->run('git tag -l "v*" --sort=-v:refname');
-        $lines = array_filter( array_map('trim', explode("\n", $result->output())) );
+        $lines = array_filter(array_map('trim', explode("\n", $result->output())));
         $latest = reset($lines) ?: 'v1.0.0';
 
         if (preg_match('/^v(\d+)\.(\d+)\.(\d+)$/', $latest, $matches)) {

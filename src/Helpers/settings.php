@@ -94,3 +94,24 @@ if (! function_exists('default_locale')) {
     }
 }
 
+if (! function_exists('is_dark_frontend_theme')) {
+    /**
+     * Determine whether the active (or given) frontend color palette is dark.
+     */
+    function is_dark_frontend_theme(?string $theme = null): bool
+    {
+        $theme ??= (string) setting('frontend_theme', \Celios\Core\Support\Themes\ThemePaletteRegistry::DEFAULT_THEME);
+
+        try {
+            if (app()->bound(\Celios\Core\Support\Themes\ThemePaletteRegistry::class)) {
+                return app(\Celios\Core\Support\Themes\ThemePaletteRegistry::class)->isFrontendDark($theme);
+            }
+        } catch (\Throwable) {
+            // Fallback during early boot / error pages without container bindings
+        }
+
+        return in_array($theme, ['modern-builder', 'midnight', 'obsidian'], true);
+    }
+}
+
+

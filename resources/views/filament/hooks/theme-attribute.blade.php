@@ -1,11 +1,20 @@
+@php
+    $adminTheme = (string) setting('admin_theme', \Celios\Core\Support\Themes\ThemePaletteRegistry::DEFAULT_THEME);
+    $registry = app(\Celios\Core\Support\Themes\ThemePaletteRegistry::class);
+    $isDarkDefault = $registry->isAdminDarkDefault($adminTheme);
+    $isForceDark = $registry->isAdminForceDark($adminTheme);
+@endphp
 <script>
-    const adminTheme = '{{ setting('admin_theme', 'ocean') }}';
+    const adminTheme = '{{ $adminTheme }}';
+    const isForceDark = @json($isForceDark);
+    const isDarkDefault = @json($isDarkDefault);
+
     document.documentElement.setAttribute('data-admin-theme', adminTheme);
-    if (adminTheme === 'midnight' || adminTheme === 'obsidian') {
+    if (isForceDark) {
         document.documentElement.classList.add('dark');
         document.documentElement.style.colorScheme = 'dark';
         try { localStorage.setItem('theme', 'dark'); } catch (e) {}
-    } else if (adminTheme === 'modern-builder') {
+    } else if (isDarkDefault) {
         const savedTheme = localStorage.getItem('theme');
         if (savedTheme === 'light') {
             document.documentElement.classList.remove('dark');

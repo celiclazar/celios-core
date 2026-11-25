@@ -1,0 +1,13 @@
+/* celios-stub: 1 */
+
+@import "tailwindcss";
+
+/*
+ * Celios frontend themes & package Tailwind sources come from ./celios.css,
+ * which `php artisan celios:assets` regenerates on every `celios:update`.
+ */
+@import "./celios.css";
+
+@config "../../tailwind.config.js";
+
+/* ---- celios:project-styles - project-specific styles below (kept on celios:update) ---- */

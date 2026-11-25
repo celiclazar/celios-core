@@ -43,11 +43,14 @@ class InstallCeliosCommand extends Command
             return true;
         });
 
-        // 2. Publish Admin Theme CSS
-        $this->components->task('Publishing Filament Admin theme CSS', function () {
+        // 2. Publish Admin & Frontend Theme CSS stubs and generate Celios entry points
+        $this->components->task('Publishing Celios CSS stubs & generating asset entry points', function () {
             $this->callSilent('vendor:publish', [
                 '--tag' => 'celios-theme',
                 '--force' => (bool) $this->option('force'),
+            ]);
+            $this->callSilent('celios:assets', [
+                '--no-build' => true,
             ]);
 
             return true;
