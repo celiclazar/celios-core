@@ -15,7 +15,7 @@ class ReleaseCeliosCommand extends Command
      */
     protected $signature = 'celios:release
                             {tag? : Release tag version (e.g. v1.2.0). Auto-increments patch version if omitted}
-                            {--package=* : Specific package(s) to release (core, crm, payment, appointments). Releases all if omitted}
+                            {--package=* : Specific package(s) to release (core, crm, payment, appointments, visual-builder). Releases all if omitted}
                             {--message= : Optional annotated tag message}
                             {--allow-dirty : Allow releasing even if uncommitted changes exist in target packages}';
 
@@ -24,7 +24,7 @@ class ReleaseCeliosCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Split monorepo packages (core, crm, payment, appointments) and push release tags to GitHub';
+    protected $description = 'Split monorepo packages (core, crm, payment, appointments, visual-builder) and push release tags to GitHub';
 
     /**
      * Package definitions for subtree splitting.
@@ -51,6 +51,11 @@ class ReleaseCeliosCommand extends Command
             'prefix' => 'packages/appointments',
             'repo' => 'git@github.com:celiclazar/celios-appointments.git',
             'branch' => 'main',
+        ],
+        'visual-builder' => [
+            'prefix' => 'packages/visual-builder',
+            'repo' => 'git@github.com:celiclazar/celios-visual-builder.git',
+            'branch' => 'master',
         ],
     ];
 
