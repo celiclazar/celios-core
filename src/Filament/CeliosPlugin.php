@@ -171,37 +171,7 @@ class CeliosPlugin implements Plugin
         $this->registerAppearance($panel);
         $this->registerDefaults($panel);
 
-        $navigationGroups = [];
-
-        if ($this->hasContentGroup) {
-            $navigationGroups[] = NavigationGroup::make(fn () => __('sidebar.group_content'))
-                ->icon('heroicon-o-document-text')
-                ->collapsible();
-        }
-
-        if ($this->hasMarketingGroup) {
-            $navigationGroups[] = NavigationGroup::make(fn () => __('sidebar.group_marketing'))
-                ->icon('heroicon-o-megaphone')
-                ->collapsed();
-        }
-
-        if ($this->hasPaymentsGroup) {
-            $navigationGroups[] = NavigationGroup::make(fn () => __('sidebar.group_payments'))
-                ->icon('heroicon-o-credit-card')
-                ->collapsed();
-        }
-
-        foreach (ModuleRegistry::resolveNavigationGroups() as $moduleGroup) {
-            $navigationGroups[] = $moduleGroup;
-        }
-
-        if ($this->hasSystemGroup) {
-            $navigationGroups[] = NavigationGroup::make(fn () => __('sidebar.group_system'))
-                ->icon('heroicon-o-shield-check')
-                ->collapsed();
-        }
-
-        $panel->navigationGroups($navigationGroups)
+        $panel
             ->discoverResources(in: __DIR__.'/Resources', for: 'Celios\\Core\\Filament\\Resources')
             ->discoverPages(in: __DIR__.'/Pages', for: 'Celios\\Core\\Filament\\Pages')
             ->discoverWidgets(in: __DIR__.'/Widgets', for: 'Celios\\Core\\Filament\\Widgets');
@@ -245,7 +215,37 @@ class CeliosPlugin implements Plugin
 
     public function boot(Panel $panel): void
     {
-        //
+        $navigationGroups = [];
+
+        if ($this->hasContentGroup) {
+            $navigationGroups[] = NavigationGroup::make(fn () => __('sidebar.group_content'))
+                ->icon('heroicon-o-document-text')
+                ->collapsible();
+        }
+
+        if ($this->hasMarketingGroup) {
+            $navigationGroups[] = NavigationGroup::make(fn () => __('sidebar.group_marketing'))
+                ->icon('heroicon-o-megaphone')
+                ->collapsed();
+        }
+
+        foreach (ModuleRegistry::resolveNavigationGroups() as $moduleGroup) {
+            $navigationGroups[] = $moduleGroup;
+        }
+
+        if ($this->hasPaymentsGroup) {
+            $navigationGroups[] = NavigationGroup::make(fn () => __('sidebar.group_payments'))
+                ->icon('heroicon-o-credit-card')
+                ->collapsed();
+        }
+
+        if ($this->hasSystemGroup) {
+            $navigationGroups[] = NavigationGroup::make(fn () => __('sidebar.group_system'))
+                ->icon('heroicon-o-shield-check')
+                ->collapsed();
+        }
+
+        $panel->navigationGroups($navigationGroups);
     }
 
     protected function registerAppearance(Panel $panel): void
