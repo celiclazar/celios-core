@@ -25,7 +25,7 @@ class MediaController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $this->authorizeMedia($request->user(), 'ViewAny:Media');
+        $this->authorize('viewAny', Media::class);
 
         $search = $request->input('search');
         $perPage = min(max($request->integer('per_page', 20), 1), 50);
@@ -48,7 +48,7 @@ class MediaController extends Controller
      */
     public function store(Request $request): MediaResource|JsonResponse
     {
-        $this->authorizeMedia($request->user(), 'Create:Media');
+        $this->authorize('create', Media::class);
 
         $validated = $request->validate([
             'file' => [
@@ -114,7 +114,7 @@ class MediaController extends Controller
      */
     public function show(Request $request, Media $media): MediaResource
     {
-        $this->authorizeMedia($request->user(), 'View:Media');
+        $this->authorize('view', $media);
 
         return new MediaResource($media);
     }
@@ -124,7 +124,7 @@ class MediaController extends Controller
      */
     public function destroy(Request $request, Media $media): JsonResponse
     {
-        $this->authorizeMedia($request->user(), 'Delete:Media');
+        $this->authorize('delete', $media);
 
         if ($media->path && $media->disk) {
             Storage::disk($media->disk)->delete($media->path);
@@ -135,15 +135,5 @@ class MediaController extends Controller
         return response()->json([
             'message' => 'Media deleted successfully.',
         ]);
-    }
-
-    protected function authorizeMedia(mixed $user, string $permission): void
-    {
-        $allowed = is_object($user) && (
-            (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['super_admin', 'super-admin', 'admin']))
-            || (method_exists($user, 'can') && $user->can($permission))
-        );
-
-        abort_unless($allowed, 403, 'Unauthorized media action.');
     }
 }

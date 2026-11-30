@@ -79,6 +79,11 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+
+        if ($user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['super_admin', 'super-admin'])) {
+            abort(403, 'Super administrator accounts cannot be self-deleted.');
+        }
+
         $user->tokens()->delete();
         $user->delete();
 

@@ -82,10 +82,37 @@ class ThemeInstallerService
             ];
         }
 
-        $themeId = preg_replace('/[^a-z0-9_-]/i', '', strtolower((string) ($manifest['id'] ?? '')));
-        if (empty($themeId)) {
-            $themeId = Str::slug((string) $manifest['name'], '_');
+        $rawManifestId = isset($manifest['id']) ? trim((string) $manifest['id']) : '';
+        if ($rawManifestId !== '' && ! preg_match('/^[a-z0-9_-]+$/i', $rawManifestId)) {
+            $zip->close();
+
+            return [
+                'success' => false,
+                'message' => 'Invalid theme identifier in theme.json. Only letters, numbers, hyphens, and underscores are allowed.',
+                'theme' => null,
+            ];
         }
+
+        if (isset($manifest['view_path'])) {
+            $rawViewPath = (string) $manifest['view_path'];
+            if (
+                str_contains($rawViewPath, "\0")
+                || str_contains($rawViewPath, '..')
+                || str_contains($rawViewPath, '\\')
+                || str_starts_with($rawViewPath, '/')
+                || ! preg_match('/^[a-z0-9_\/-]+$/i', trim($rawViewPath, '/'))
+            ) {
+                $zip->close();
+
+                return [
+                    'success' => false,
+                    'message' => 'Invalid view_path in theme.json.',
+                    'theme' => null,
+                ];
+            }
+        }
+
+        $themeId = $rawManifestId !== '' ? strtolower($rawManifestId) : Str::slug((string) $manifest['name'], '_');
 
         if ($themeId === '' || $themeId === 'default' || ! preg_match('/^[a-z0-9_-]+$/', $themeId)) {
             $zip->close();
@@ -243,8 +270,8 @@ class ThemeInstallerService
             }
         }
 
-        // Copy screenshot.png if present and valid image
-        if (File::exists($themeDir.'/screenshot.png')) {
+        // Copy screenshot.png if present and verified as a real image
+        if (File::exists($themeDir.'/screenshot.png') && @getimagesize($themeDir.'/screenshot.png') !== false) {
             File::copy($themeDir.'/screenshot.png', $publicDir.'/screenshot.png');
         }
     }
@@ -402,6 +429,25 @@ class ThemeInstallerService
         $prefix = dirname($manifestEntry);
         $prefix = ($prefix === '.' || $prefix === '') ? '' : rtrim($prefix, '/').'/';
 
+        $manifestData = json_decode((string) $zip->getFromName($manifestEntry), true);
+        $viewsDirPrefix = 'views/';
+        if (is_array($manifestData) && isset($manifestData['view_path'])) {
+            $rawViewPath = (string) $manifestData['view_path'];
+            if (
+                str_contains($rawViewPath, "\0")
+                || str_contains($rawViewPath, '..')
+                || str_contains($rawViewPath, '\\')
+                || str_starts_with($rawViewPath, '/')
+            ) {
+                return [
+                    'valid' => false,
+                    'message' => 'Security warning: Invalid view_path in theme.json.',
+                ];
+            }
+            $trimmedViewPath = trim(strtolower($rawViewPath), '/');
+            $viewsDirPrefix = $trimmedViewPath !== '' ? $trimmedViewPath.'/' : '';
+        }
+
         // Second pass: validate relative paths, extensions, Blade policies, and file contents
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $filename = $zip->getNameIndex($i);
@@ -427,10 +473,18 @@ class ThemeInstallerService
             $lowerName = strtolower($filename);
 
             $isBlade = str_ends_with($lowerName, '.blade.php');
+            $inViewsDir = $viewsDirPrefix !== '' && str_starts_with($relativeLower, $viewsDirPrefix);
+
+            if ($inViewsDir && ! $isBlade) {
+                return [
+                    'valid' => false,
+                    'message' => "Security violation: Only .blade.php templates are permitted inside the views directory ('{$filename}').",
+                ];
+            }
 
             if ($isBlade) {
                 // Blade templates are strictly forbidden outside views/ (especially never in assets/)
-                if (! str_starts_with($relativeLower, 'views/')) {
+                if (! $inViewsDir) {
                     return [
                         'valid' => false,
                         'message' => "Security violation: Blade template '{$filename}' is only permitted inside the views/ directory.",
@@ -486,7 +540,59 @@ class ThemeInstallerService
 
     protected function svgContainsDangerousContent(string $content): bool
     {
-        return preg_match('/<\s*(script|foreignObject|iframe|object|embed)\b|on[a-z]+\s*=|javascript\s*:/i', $content) === 1;
+        if (preg_match('/<\s*(?:[a-z0-9_-]+:)?(script|foreignObject|iframe|object|embed|animate|set|handler)\b|on[a-z]+\s*=|javascript\s*:|vbscript\s*:/i', $content) === 1) {
+            return true;
+        }
+
+        $previousState = libxml_use_internal_errors(true);
+        try {
+            $dom = new \DOMDocument;
+            if (! @$dom->loadXML($content, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+                return true;
+            }
+
+            $forbiddenElements = [
+                'script', 'foreignobject', 'iframe', 'object', 'embed',
+                'animate', 'set', 'animatemotion', 'animatetransform', 'handler', 'listener',
+            ];
+
+            foreach ($dom->getElementsByTagName('*') as $element) {
+                $localName = strtolower($element->localName);
+                if (in_array($localName, $forbiddenElements, true)) {
+                    return true;
+                }
+
+                if ($element->hasAttributes()) {
+                    foreach ($element->attributes as $attr) {
+                        $attrLocal = strtolower($attr->localName);
+                        $normalizedVal = preg_replace('/[\x00-\x20]+/', '', (string) $attr->value) ?? '';
+
+                        if (str_starts_with($attrLocal, 'on')) {
+                            return true;
+                        }
+
+                        if (
+                            in_array($attrLocal, ['href', 'src', 'xlink:href', 'action', 'formaction'], true)
+                            && preg_match('/^(javascript|vbscript|data):/i', $normalizedVal) === 1
+                        ) {
+                            return true;
+                        }
+
+                        if (
+                            $attrLocal === 'style'
+                            && preg_match('/(javascript|vbscript|expression|@import|url\s*\(|\\\\|\/\*)/i', (string) $attr->value) === 1
+                        ) {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previousState);
+        }
     }
 
     /**

@@ -12,10 +12,9 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\PasskeyAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
@@ -32,7 +31,7 @@ use Spatie\Permission\Traits\HasRoles;
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser, HasMedia, PasskeyUser
 {
-    use HasApiTokens, HasFactory, HasPanelShield, HasRoles, InteractsWithMedia, LogsActivity, Notifiable, PasskeyAuthenticatable;
+    use HasApiTokens, HasFactory, HasPanelShield, HasRoles, InteractsWithMedia, LogsActivity, Notifiable, PasskeyAuthenticatable, SoftDeletes;
 
     /**
      * Package-registered dynamic instance methods (keeps celios/core decoupled from optional modules).
@@ -70,6 +69,15 @@ class User extends Authenticatable implements FilamentUser, HasMedia, PasskeyUse
 
     protected string $guard_name = 'web';
 
+    protected $attributes = [
+        'status' => 'active',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
     protected $fillable = [
         'name',
         'email',
@@ -84,25 +92,54 @@ class User extends Authenticatable implements FilamentUser, HasMedia, PasskeyUse
     {
         return [
             'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
+            'settings' => 'array',
             'password' => 'hashed',
         ];
     }
 
-    public function canAccessPanel(Panel $panel): bool
+    protected static function booted(): void
     {
-        $hasRole = $this->hasAnyRole(['super_admin', 'super-admin', 'admin', 'panel_user'])
-            || $this->roles()->where('name', '!=', 'user')->exists();
+        static::updated(function (User $user): void {
+            if ($user->wasChanged('status') && ! $user->isActive()) {
+                $user->tokens()->delete();
+            }
+        });
 
-        if (! $hasRole && Schema::hasTable('model_has_roles')) {
-            $hasRole = DB::table('model_has_roles')
-                ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
-                ->where('model_has_roles.model_id', $this->getKey())
-                ->whereIn('model_has_roles.model_type', ['App\\Models\\User', static::class])
-                ->where('roles.name', '!=', 'user')
-                ->exists();
+        static::deleting(function (User $user): void {
+            $user->tokens()->delete();
+        });
+    }
+
+    public function isActive(): bool
+    {
+        return ! $this->trashed() && $this->status === true;
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasAnyRole(['super_admin', 'super-admin']);
+    }
+
+    public function hasAdminPanelAccess(): bool
+    {
+        if (! $this->isActive()) {
+            return false;
         }
 
-        return $hasRole && ($this->status === true || $this->getRawOriginal('status') === 'active');
+        $panelRoles = (array) config('celios.panel_roles', ['super_admin', 'super-admin', 'admin', 'panel_user']);
+        if ($panelRoles !== [] && $this->hasAnyRole($panelRoles)) {
+            return true;
+        }
+
+        $panelPermission = (string) config('celios.panel_access_permission', 'Access:AdminPanel');
+
+        return $panelPermission !== '' && $this->can($panelPermission);
+    }
+
+    public function canAccessPanel(Panel $panel): bool
+    {
+        return $this->hasAdminPanelAccess();
     }
 
     public function getActivitylogOptions(): LogOptions

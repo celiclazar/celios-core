@@ -44,6 +44,15 @@ class UserPolicy
             return false;
         }
 
+        if (
+            $targetUser
+            && $this->isAdmin($targetUser)
+            && ! $this->isSuperAdmin($authUser)
+            && (int) $targetUser->getKey() !== (int) $authUser->getKey()
+        ) {
+            return false;
+        }
+
         return $this->isAdmin($authUser) || $authUser->can('Update:User');
     }
 
@@ -53,7 +62,11 @@ class UserPolicy
             return false;
         }
 
-        if ($targetUser && $targetUser->id === $authUser->id) {
+        if ($targetUser && (int) $targetUser->getKey() === (int) $authUser->getKey()) {
+            return false;
+        }
+
+        if ($targetUser && $this->isAdmin($targetUser) && ! $this->isSuperAdmin($authUser)) {
             return false;
         }
 
@@ -67,7 +80,7 @@ class UserPolicy
 
     public function restore(AuthUser $authUser, ?AuthUser $targetUser = null): bool
     {
-        if ($targetUser && $this->isSuperAdmin($targetUser) && ! $this->isSuperAdmin($authUser)) {
+        if ($targetUser && $this->isAdmin($targetUser) && ! $this->isSuperAdmin($authUser)) {
             return false;
         }
 
@@ -80,7 +93,11 @@ class UserPolicy
             return false;
         }
 
-        if ($targetUser && $targetUser->id === $authUser->id) {
+        if ($targetUser && (int) $targetUser->getKey() === (int) $authUser->getKey()) {
+            return false;
+        }
+
+        if ($targetUser && $this->isAdmin($targetUser) && ! $this->isSuperAdmin($authUser)) {
             return false;
         }
 
@@ -100,6 +117,10 @@ class UserPolicy
     public function replicate(AuthUser $authUser, ?AuthUser $targetUser = null): bool
     {
         if ($targetUser && $this->isSuperAdmin($targetUser)) {
+            return false;
+        }
+
+        if ($targetUser && $this->isAdmin($targetUser) && ! $this->isSuperAdmin($authUser)) {
             return false;
         }
 

@@ -2,6 +2,7 @@
 
 namespace Celios\Core\Http\Controllers\Api\V1;
 
+use Celios\Core\Enums\DocumentAccessLevel;
 use Celios\Core\Exceptions\MalwareDetectedException;
 use Celios\Core\Http\Controllers\Controller;
 use Celios\Core\Http\Resources\V1\DocumentResource;
@@ -14,6 +15,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentController extends Controller
@@ -183,59 +185,57 @@ class DocumentController extends Controller
     {
         $this->authorize('create', Document::class);
 
+        $allowedExtensions = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'jpg', 'jpeg', 'png', 'webp', 'zip'];
+        $validAccessLevels = array_column(DocumentAccessLevel::cases(), 'value');
+
         $validated = $request->validate([
             'category_id' => ['nullable', 'integer', 'exists:document_categories,id'],
             'title' => ['required', 'array'],
             'slug' => ['required', 'array'],
             'description' => ['nullable', 'array'],
             'file' => [
-                'required_without:file_path',
+                'required',
                 'file',
                 'max:51200',
-                'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,jpg,jpeg,png,webp,zip',
-                function (string $attribute, mixed $value, \Closure $fail): void {
+                'mimes:'.implode(',', $allowedExtensions),
+                function (string $attribute, mixed $value, \Closure $fail) use ($allowedExtensions): void {
                     if ($value instanceof UploadedFile) {
                         $ext = strtolower($value->getClientOriginalExtension());
-                        $dangerous = ['php', 'phtml', 'phar', 'exe', 'bat', 'sh', 'svg', 'html', 'htm', 'js', 'cmd', 'cgi', 'pl', 'py'];
-                        if (in_array($ext, $dangerous, true)) {
-                            $fail("Files with extension [{$ext}] are forbidden.");
+                        if ($ext === '' || ! in_array($ext, $allowedExtensions, true)) {
+                            $fail("Files with extension [{$ext}] are not allowed.");
                         }
                     }
                 },
             ],
-            'file_path' => [
-                'required_without:file',
-                'string',
-                function (string $attribute, mixed $value, \Closure $fail): void {
-                    if (is_string($value) && (str_contains($value, '..') || str_starts_with($value, '/') || str_contains($value, '\\'))) {
-                        $fail('Invalid document file path.');
-                    }
-                },
-            ],
             'version' => ['nullable', 'string', 'max:50'],
-            'access_level' => ['nullable', 'string', 'in:public,authenticated,role_based,internal'],
+            'access_level' => ['nullable', 'string', Rule::in($validAccessLevels)],
             'allowed_roles' => ['nullable', 'array'],
+            'allowed_roles.*' => ['string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
             'is_published' => ['boolean'],
             'published_at' => ['nullable', 'date'],
         ]);
 
-        if ($request->hasFile('file')) {
-            $uploaded = $request->file('file');
-            try {
-                app(FileScannerInterface::class)->scan($uploaded);
-            } catch (MalwareDetectedException) {
-                return response()->json([
-                    'message' => 'The uploaded file failed security scanning.',
-                ], 422);
-            }
-
-            $ext = strtolower($uploaded->getClientOriginalExtension() ?: 'bin');
-            $storedName = Str::uuid().'.'.$ext;
-            $validated['file_path'] = $uploaded->storeAs('uploads/'.date('Y/m'), $storedName, 'documents');
-            $validated['file_name'] = $uploaded->getClientOriginalName();
-            $validated['file_size'] = $uploaded->getSize();
-            $validated['file_type'] = $ext;
+        /** @var UploadedFile $uploaded */
+        $uploaded = $request->file('file');
+        try {
+            app(FileScannerInterface::class)->scan($uploaded);
+        } catch (MalwareDetectedException) {
+            return response()->json([
+                'message' => 'The uploaded file failed security scanning.',
+            ], 422);
+        } catch (\RuntimeException) {
+            return response()->json([
+                'message' => 'Security scanning service is currently unavailable.',
+            ], 503);
         }
+
+        $guessedExt = strtolower((string) ($uploaded->extension() ?: $uploaded->getClientOriginalExtension()));
+        $ext = in_array($guessedExt, $allowedExtensions, true) ? $guessedExt : 'bin';
+        $storedName = Str::uuid().'.'.$ext;
+        $validated['file_path'] = $uploaded->storeAs('uploads/'.date('Y/m'), $storedName, 'documents');
+        $validated['file_name'] = sanitize_header_filename($uploaded->getClientOriginalName());
+        $validated['file_size'] = $uploaded->getSize();
+        $validated['file_type'] = $ext;
 
         unset($validated['file']);
         $validated['uploaded_by'] = $request->user()?->id;
@@ -252,14 +252,17 @@ class DocumentController extends Controller
     {
         $this->authorize('update', $document);
 
+        $validAccessLevels = array_column(DocumentAccessLevel::cases(), 'value');
+
         $validated = $request->validate([
             'category_id' => ['nullable', 'integer', 'exists:document_categories,id'],
             'title' => ['sometimes', 'required', 'array'],
             'slug' => ['sometimes', 'required', 'array'],
             'description' => ['nullable', 'array'],
             'version' => ['nullable', 'string', 'max:50'],
-            'access_level' => ['nullable', 'string', 'in:public,authenticated,role_based,internal'],
+            'access_level' => ['nullable', 'string', Rule::in($validAccessLevels)],
             'allowed_roles' => ['nullable', 'array'],
+            'allowed_roles.*' => ['string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
             'is_published' => ['boolean'],
             'published_at' => ['nullable', 'date'],
         ]);

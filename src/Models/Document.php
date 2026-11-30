@@ -95,20 +95,28 @@ class Document extends Model
 
     public function canAccess(?User $user): bool
     {
-        if ($user && $user->hasRole('super_admin')) {
+        if ($user && ! $user->isActive()) {
+            $user = null;
+        }
+
+        if ($user && $user->hasAnyRole(['super_admin', 'super-admin'])) {
             return true;
         }
 
         // If category is internal, treat as internal access
         if ($this->category && $this->category->is_internal) {
-            return $user && ($user->can('View:Document') || $user->hasRole(['super_admin', 'admin', 'panel_user']));
+            return $user !== null && ($user->can('View:Document') || $user->hasAnyRole(['super_admin', 'super-admin', 'admin']));
+        }
+
+        if (! $this->access_level instanceof DocumentAccessLevel) {
+            return false;
         }
 
         return match ($this->access_level) {
             DocumentAccessLevel::PUBLIC => true,
             DocumentAccessLevel::AUTHENTICATED => $user !== null,
             DocumentAccessLevel::ROLES => $user !== null && ! empty($this->allowed_roles) && $user->hasAnyRole($this->allowed_roles),
-            DocumentAccessLevel::INTERNAL => $user !== null && ($user->can('View:Document') || $user->hasRole(['super_admin', 'admin', 'panel_user'])),
+            DocumentAccessLevel::INTERNAL => $user !== null && ($user->can('View:Document') || $user->hasAnyRole(['super_admin', 'super-admin', 'admin'])),
         };
     }
 
@@ -132,7 +140,11 @@ class Document extends Model
 
     public function scopeVisibleToUser($query, ?User $user)
     {
-        if ($user && $user->hasRole('super_admin')) {
+        if ($user && ! $user->isActive()) {
+            $user = null;
+        }
+
+        if ($user && $user->hasAnyRole(['super_admin', 'super-admin'])) {
             return $query;
         }
 
@@ -147,7 +159,7 @@ class Document extends Model
             });
 
             if ($user) {
-                // Authenticated level
+                // Authenticated level (non-internal categories only)
                 $q->orWhere(function ($sub) {
                     $sub->where('access_level', DocumentAccessLevel::AUTHENTICATED->value)
                         ->where(function ($c) {
@@ -156,17 +168,21 @@ class Document extends Model
                         });
                 });
 
-                // Roles level
+                // Roles level (non-internal categories only)
                 $userRoles = $user->roles()->pluck('name')->toArray();
                 foreach ($userRoles as $role) {
                     $q->orWhere(function ($sub) use ($role) {
                         $sub->where('access_level', DocumentAccessLevel::ROLES->value)
-                            ->whereJsonContains('allowed_roles', $role);
+                            ->whereJsonContains('allowed_roles', $role)
+                            ->where(function ($c) {
+                                $c->whereNull('category_id')
+                                    ->orWhereHas('category', fn ($cat) => $cat->where('is_internal', false));
+                            });
                     });
                 }
 
-                // Internal level if staff/admin
-                if ($user->can('View:Document') || $user->hasRole(['super_admin', 'admin', 'panel_user'])) {
+                // Internal level if staff/admin with document permission
+                if ($user->can('View:Document') || $user->hasAnyRole(['super_admin', 'super-admin', 'admin'])) {
                     $q->orWhere('access_level', DocumentAccessLevel::INTERNAL->value)
                         ->orWhereHas('category', fn ($cat) => $cat->where('is_internal', true));
                 }

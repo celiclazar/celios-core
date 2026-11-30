@@ -74,7 +74,9 @@ class UsersTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()->label(fn () => __('actions.delete_selected')),
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords()
+                        ->label(fn () => __('actions.delete_selected')),
                 ])->label(fn () => __('actions.bulk_actions')),
             ]);
     }

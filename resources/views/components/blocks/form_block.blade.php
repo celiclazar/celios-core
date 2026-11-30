@@ -37,7 +37,12 @@
                     successMessage: '',
                     errorMessage: '',
                     errors: {},
+                    submitUrl: @js($submitUrl),
+                    fallbackError: @js(__('forms.submission_failed')),
+                    sendingLabel: @js(__('forms.sending')),
+                    submitLabel: @js($btnText),
                     async submitForm(e) {
+                        if (this.isSubmitting) return;
                         this.isSubmitting = true;
                         this.errorMessage = '';
                         this.errors = {};
@@ -45,7 +50,7 @@
                         const formData = new FormData(e.target);
 
                         try {
-                            const response = await fetch('{{ $submitUrl }}', {
+                            const response = await fetch(this.submitUrl, {
                                 method: 'POST',
                                 headers: {
                                     'X-Requested-With': 'XMLHttpRequest',
@@ -66,12 +71,12 @@
                                 }
                             } else if (response.status === 422) {
                                 this.errors = result.errors || {};
-                                this.errorMessage = result.message || '{{ __('forms.submission_failed') }}';
+                                this.errorMessage = result.message || this.fallbackError;
                             } else {
-                                this.errorMessage = result.message || '{{ __('forms.submission_failed') }}';
+                                this.errorMessage = result.message || this.fallbackError;
                             }
                         } catch (err) {
-                            this.errorMessage = '{{ __('forms.submission_failed') }}';
+                            this.errorMessage = this.fallbackError;
                         } finally {
                             this.isSubmitting = false;
                         }
@@ -149,7 +154,7 @@
                                         placeholder="{{ $fieldPlaceholder }}"
                                         @if($isRequired) required @endif
                                         class="block w-full rounded-xl border border-surface-container-high bg-surface text-on-surface px-4 py-3 placeholder:text-on-surface-variant/50 focus:border-primary focus:ring-2 focus:ring-primary/20 text-sm transition"
-                                        :class="errors['{{ $fieldKey }}'] ? 'border-error focus:border-error focus:ring-error/20' : ''"
+                                        :class="errors[@js($fieldKey)] ? 'border-error focus:border-error focus:ring-error/20' : ''"
                                     ></textarea>
 
                                 @elseif($fieldType === 'select')
@@ -161,7 +166,7 @@
                                         name="{{ $fieldKey }}"
                                         @if($isRequired) required @endif
                                         class="block w-full rounded-xl border border-surface-container-high bg-surface text-on-surface px-4 py-3 focus:border-primary focus:ring-2 focus:ring-primary/20 text-sm transition"
-                                        :class="errors['{{ $fieldKey }}'] ? 'border-error focus:border-error focus:ring-error/20' : ''"
+                                        :class="errors[@js($fieldKey)] ? 'border-error focus:border-error focus:ring-error/20' : ''"
                                     >
                                         <option value="">{{ $fieldPlaceholder ?: '-- ' . __('forms.select_form') . ' --' }}</option>
                                         @foreach($options as $opt)
@@ -246,13 +251,13 @@
                                         placeholder="{{ $fieldPlaceholder }}"
                                         @if($isRequired) required @endif
                                         class="block w-full rounded-xl border border-surface-container-high bg-surface text-on-surface px-4 py-3 placeholder:text-on-surface-variant/50 focus:border-primary focus:ring-2 focus:ring-primary/20 text-sm transition"
-                                        :class="errors['{{ $fieldKey }}'] ? 'border-error focus:border-error focus:ring-error/20' : ''"
+                                        :class="errors[@js($fieldKey)] ? 'border-error focus:border-error focus:ring-error/20' : ''"
                                     />
                                 @endif
 
                                 {{-- Field Error --}}
-                                <template x-if="errors['{{ $fieldKey }}']">
-                                    <p class="mt-1 text-xs text-error font-medium" x-text="errors['{{ $fieldKey }}'][0]"></p>
+                                <template x-if="errors[@js($fieldKey)]">
+                                    <p class="mt-1 text-xs text-error font-medium" x-text="errors[@js($fieldKey)][0]"></p>
                                 </template>
                             </div>
                         @endforeach
@@ -275,7 +280,7 @@
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                             </svg>
-                            <span x-text="isSubmitting ? '{{ __('forms.sending') }}' : '{{ $btnText }}'"></span>
+                            <span x-text="isSubmitting ? sendingLabel : submitLabel"></span>
                         </button>
                     </div>
                 </form>

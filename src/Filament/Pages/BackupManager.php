@@ -14,6 +14,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Locked;
 
 class BackupManager extends Page implements HasTable
 {
@@ -33,6 +34,7 @@ class BackupManager extends Page implements HasTable
 
     protected string $view = 'filament.pages.backup-manager';
 
+    #[Locked]
     public array $backups = [];
 
     public function mount(): void
@@ -40,56 +42,91 @@ class BackupManager extends Page implements HasTable
         $this->loadBackups();
     }
 
+    protected function getBackupDiskName(): string
+    {
+        return (string) (config('backup.backup.destination.disks')[0] ?? 'backups');
+    }
+
+    protected function getBackupDirectoryName(): string
+    {
+        $name = trim((string) (config('backup.backup.name') ?? 'Laravel'), "/\\ \t\n\r\0\x0B");
+
+        return $name !== '' ? $name : 'Laravel';
+    }
+
+    /**
+     * Validates that a backup archive path belongs strictly inside the configured backup directory
+     * and ends with .zip, preventing path traversal and arbitrary file read/deletion.
+     */
+    protected function resolveValidatedBackupPath(string $path): ?string
+    {
+        $normalized = ltrim(str_replace('\\', '/', trim($path)), '/');
+
+        if (
+            $normalized === ''
+            || str_contains($normalized, "\0")
+            || str_contains($normalized, '..')
+            || ! str_ends_with(strtolower($normalized), '.zip')
+        ) {
+            return null;
+        }
+
+        $backupDir = $this->getBackupDirectoryName();
+        $expectedPrefix = $backupDir.'/';
+
+        if (! str_starts_with($normalized, $expectedPrefix)) {
+            return null;
+        }
+
+        // Reject nested traversal or empty filename
+        $relativeFile = substr($normalized, strlen($expectedPrefix));
+        if ($relativeFile === '' || str_contains($relativeFile, '/') || str_starts_with($relativeFile, '.')) {
+            return null;
+        }
+
+        $diskName = $this->getBackupDiskName();
+        $disk = Storage::disk($diskName);
+
+        if (! $disk->exists($normalized)) {
+            return null;
+        }
+
+        // For local filesystem drivers, verify canonical realpath containment inside the backup directory
+        if (config("filesystems.disks.{$diskName}.driver") === 'local') {
+            $realBaseDir = realpath($disk->path($backupDir));
+            $realTarget = realpath($disk->path($normalized));
+
+            if (
+                $realBaseDir === false
+                || $realTarget === false
+                || ! is_file($realTarget)
+                || ! str_starts_with($realTarget, $realBaseDir.DIRECTORY_SEPARATOR)
+            ) {
+                return null;
+            }
+        }
+
+        return $normalized;
+    }
+
     public function loadBackups(): void
     {
-        $diskName = config('backup.backup.destination.disks')[0] ?? 'local';
+        $diskName = $this->getBackupDiskName();
         $disk = Storage::disk($diskName);
-        $backupName = config('backup.backup.name') ?? 'Laravel';
+        $backupName = $this->getBackupDirectoryName();
 
         $allZipFiles = [];
 
         try {
             if ($disk->exists($backupName)) {
-                $files = $disk->allFiles($backupName);
+                $files = $disk->files($backupName);
                 foreach ($files as $file) {
-                    if (str_ends_with(strtolower($file), '.zip')) {
-                        $allZipFiles[$file] = [
+                    $validated = $this->resolveValidatedBackupPath((string) $file);
+                    if ($validated !== null) {
+                        $allZipFiles[$validated] = [
                             'disk' => $diskName,
-                            'path' => $file,
+                            'path' => $validated,
                         ];
-                    }
-                }
-            }
-
-            $rootFiles = $disk->allFiles();
-            foreach ($rootFiles as $file) {
-                if (str_ends_with(strtolower($file), '.zip')) {
-                    $allZipFiles[$file] = [
-                        'disk' => $diskName,
-                        'path' => $file,
-                    ];
-                }
-            }
-
-            $directDirs = [
-                storage_path('app/'.$backupName),
-                storage_path('app/private/'.$backupName),
-                storage_path('app'),
-            ];
-
-            foreach ($directDirs as $dir) {
-                if (is_dir($dir)) {
-                    $found = glob($dir.'/*.zip') ?: [];
-                    foreach ($found as $fullPath) {
-                        $baseName = basename($fullPath);
-                        $relPath = $backupName.'/'.$baseName;
-                        if (! isset($allZipFiles[$relPath])) {
-                            $allZipFiles[$relPath] = [
-                                'disk' => $diskName,
-                                'path' => $relPath,
-                                'full_path' => $fullPath,
-                            ];
-                        }
                     }
                 }
             }
@@ -99,9 +136,8 @@ class BackupManager extends Page implements HasTable
 
         $this->backups = collect($allZipFiles)
             ->map(function ($item, $path) use ($disk) {
-                $existsOnDisk = $disk->exists($item['path']);
-                $sizeInBytes = $existsOnDisk ? $disk->size($item['path']) : (isset($item['full_path']) && file_exists($item['full_path']) ? filesize($item['full_path']) : 0);
-                $lastMod = $existsOnDisk ? $disk->lastModified($item['path']) : (isset($item['full_path']) && file_exists($item['full_path']) ? filemtime($item['full_path']) : time());
+                $sizeInBytes = $disk->exists($item['path']) ? $disk->size($item['path']) : 0;
+                $lastMod = $disk->exists($item['path']) ? $disk->lastModified($item['path']) : time();
 
                 $sizeMb = round($sizeInBytes / 1024 / 1024, 2);
                 $sizeFormatted = $sizeMb >= 1 ? $sizeMb.' MB' : round($sizeInBytes / 1024, 1).' KB';
@@ -119,7 +155,6 @@ class BackupManager extends Page implements HasTable
                     'time_ago' => Carbon::createFromTimestamp($lastMod)->diffForHumans(),
                     'raw_date' => $lastMod,
                     'path' => $item['path'],
-                    'full_path' => $item['full_path'] ?? null,
                 ];
             })
             ->sortByDesc('raw_date')
@@ -141,7 +176,7 @@ class BackupManager extends Page implements HasTable
             'total_count' => $totalBackups,
             'total_size' => $totalSizeFormatted,
             'latest' => $latestBackup,
-            'disk' => config('backup.backup.destination.disks')[0] ?? 'local',
+            'disk' => $this->getBackupDiskName(),
         ];
     }
 
@@ -238,15 +273,15 @@ class BackupManager extends Page implements HasTable
                     ->action(function (array $record) {
                         abort_unless(static::canAccess(), 403);
 
-                        $diskName = config('backup.backup.destination.disks')[0] ?? 'local';
-                        $disk = Storage::disk($diskName);
+                        $validatedPath = $this->resolveValidatedBackupPath((string) ($record['path'] ?? ''));
 
-                        if ($disk->exists($record['path'])) {
-                            return $disk->download($record['path'], $record['name']);
-                        }
+                        if ($validatedPath !== null) {
+                            $disk = Storage::disk($this->getBackupDiskName());
+                            $safeName = sanitize_header_filename(basename($validatedPath));
 
-                        if (! empty($record['full_path']) && file_exists($record['full_path'])) {
-                            return response()->download($record['full_path'], $record['name']);
+                            return $disk->download($validatedPath, $safeName, [
+                                'X-Content-Type-Options' => 'nosniff',
+                            ]);
                         }
 
                         Notification::make()
@@ -266,16 +301,19 @@ class BackupManager extends Page implements HasTable
                     ->action(function (array $record) {
                         abort_unless(static::canAccess(), 403);
 
-                        $diskName = config('backup.backup.destination.disks')[0] ?? 'local';
-                        $disk = Storage::disk($diskName);
+                        $validatedPath = $this->resolveValidatedBackupPath((string) ($record['path'] ?? ''));
 
-                        if ($disk->exists($record['path'])) {
-                            $disk->delete($record['path']);
+                        if ($validatedPath === null) {
+                            Notification::make()
+                                ->title(__('backups.file_not_found'))
+                                ->body(__('backups.file_not_found_body'))
+                                ->danger()
+                                ->send();
+
+                            return;
                         }
 
-                        if (! empty($record['full_path']) && file_exists($record['full_path'])) {
-                            @unlink($record['full_path']);
-                        }
+                        Storage::disk($this->getBackupDiskName())->delete($validatedPath);
 
                         $this->loadBackups();
                         $this->dispatch('$refresh');

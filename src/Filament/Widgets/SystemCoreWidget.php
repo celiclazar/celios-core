@@ -25,14 +25,13 @@ class SystemCoreWidget extends Widget
     {
         $backupStatus = 'Nema kreiranih kopija';
         try {
-            $diskName = config('backup.backup.destination.disks')[0] ?? 'local';
+            $diskName = config('backup.backup.destination.disks')[0] ?? 'backups';
             $disk = Storage::disk($diskName);
-            $backupName = config('backup.backup.name') ?? 'Laravel';
+            $backupName = trim((string) (config('backup.backup.name') ?? 'Laravel'), "/\\ \t\n\r\0\x0B") ?: 'Laravel';
 
-            $files = $disk->allFiles($backupName);
-            if (empty($files)) {
-                $files = collect($disk->allFiles())->filter(fn ($p) => str_ends_with(strtolower($p), '.zip'))->all();
-            }
+            $files = $disk->exists($backupName)
+                ? collect($disk->files($backupName))->filter(fn ($p) => str_ends_with(strtolower((string) $p), '.zip'))->all()
+                : [];
 
             if (! empty($files)) {
                 $latestTime = 0;

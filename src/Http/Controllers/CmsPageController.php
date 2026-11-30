@@ -117,6 +117,10 @@ class CmsPageController extends Controller
             return false;
         }
 
+        if (method_exists($user, 'isActive') && ! $user->isActive()) {
+            return false;
+        }
+
         if (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['super_admin', 'super-admin', 'admin'])) {
             return true;
         }

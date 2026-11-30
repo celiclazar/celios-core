@@ -38,13 +38,13 @@ Route::prefix('v1')->group(function () {
         Route::post('/reset-password', [AuthController::class, 'resetPassword'])
             ->middleware('throttle:5,1');
 
-        Route::middleware('auth:sanctum')->group(function () {
+        Route::middleware(['auth:sanctum', 'user.active'])->group(function () {
             Route::get('/me', [AuthController::class, 'me']);
             Route::post('/logout', [AuthController::class, 'logout']);
         });
     });
 
-    Route::middleware('auth:sanctum')->prefix('profile')->group(function () {
+    Route::middleware(['auth:sanctum', 'user.active'])->prefix('profile')->group(function () {
         Route::put('/', [ProfileController::class, 'update']);
         Route::put('/password', [ProfileController::class, 'updatePassword']);
         Route::delete('/', [ProfileController::class, 'destroy']);

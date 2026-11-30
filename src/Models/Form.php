@@ -68,24 +68,38 @@ class Form extends Model
     protected static function booted(): void
     {
         static::saving(function (Form $form) {
+            if (filled($form->slug)) {
+                $normalizedSlug = (string) str((string) $form->slug)->slug('-');
+                if ($normalizedSlug !== '') {
+                    $form->slug = $normalizedSlug;
+                }
+            }
+
             $fields = $form->fields ?? [];
             if (is_array($fields)) {
                 $usedKeys = [];
                 $updatedFields = [];
                 foreach ($fields as $field) {
-                    $key = $field['key'] ?? null;
-                    if (blank($key)) {
+                    if (! is_array($field)) {
+                        continue;
+                    }
+
+                    $rawKey = $field['key'] ?? null;
+                    if (blank($rawKey)) {
                         $label = is_array($field['label'] ?? null)
                             ? ($field['label']['sr'] ?? $field['label']['en'] ?? $field['label']['it'] ?? reset($field['label']) ?: 'field')
                             : ($field['label'] ?? 'field');
 
-                        $slug = (string) str($label)->slug('_');
+                        $slug = (string) str((string) $label)->slug('_');
                         $key = filled($slug) ? $slug : 'field';
+                    } else {
+                        $sanitized = (string) str((string) $rawKey)->slug('_');
+                        $key = filled($sanitized) ? $sanitized : 'field';
                     }
 
                     $originalKey = $key;
                     $counter = 1;
-                    while (in_array($key, $usedKeys)) {
+                    while (in_array($key, $usedKeys, true)) {
                         $key = "{$originalKey}_{$counter}";
                         $counter++;
                     }

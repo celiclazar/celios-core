@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
+use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
@@ -104,11 +105,20 @@ class UserController extends Controller
         $roles = $validated['roles'] ?? null;
         unset($validated['roles']);
 
-        if ($roles !== null) {
-            $this->assertCanAssignRoles($request->user(), $roles, $user);
+        $actor = $request->user();
+        $isSelf = $actor !== null && (int) $actor->getKey() === (int) $user->getKey();
+
+        // Prevent self-deactivation or stripping own super_admin role
+        if ($isSelf && array_key_exists('status', $validated) && ! $validated['status']) {
+            abort(403, 'You cannot deactivate your own account.');
         }
 
-        if (empty($validated['password'])) {
+        if ($roles !== null) {
+            $this->assertCanAssignRoles($actor, $roles, $user);
+        }
+
+        $passwordChanged = ! empty($validated['password']);
+        if (! $passwordChanged) {
             unset($validated['password']);
         }
 
@@ -116,6 +126,10 @@ class UserController extends Controller
 
         if ($roles !== null) {
             $user->syncRoles($roles);
+        }
+
+        if ($passwordChanged || $roles !== null || (array_key_exists('status', $validated) && ! $validated['status'])) {
+            $user->tokens()->delete();
         }
 
         return new UserResource($user->load('roles'));
@@ -147,11 +161,17 @@ class UserController extends Controller
             && method_exists($actor, 'hasAnyRole')
             && $actor->hasAnyRole(['super_admin', 'super-admin']);
 
+        $isSelf = $target !== null && is_object($actor) && (int) $actor->getKey() === (int) $target->getKey();
+
         if ($isSuperAdmin) {
+            if ($isSelf && ! array_intersect($roles, ['super_admin', 'super-admin'])) {
+                abort(403, 'You cannot remove your own super administrator role.');
+            }
+
             return;
         }
 
-        if ($target !== null && is_object($actor) && (int) $actor->getKey() === (int) $target->getKey()) {
+        if ($isSelf) {
             abort(403, 'You cannot modify your own roles.');
         }
 
@@ -163,6 +183,19 @@ class UserController extends Controller
 
         if ($target !== null && $target->hasAnyRole(self::PRIVILEGED_ROLES)) {
             abort(403, 'Only super administrators can modify roles of privileged accounts.');
+        }
+
+        // Non-admin actors cannot assign roles holding permissions they do not personally possess
+        $isAdmin = is_object($actor) && method_exists($actor, 'hasRole') && $actor->hasRole('admin');
+        if (! $isAdmin && is_object($actor) && method_exists($actor, 'can')) {
+            $roleModels = Role::query()->whereIn('name', $roles)->with('permissions')->get();
+            foreach ($roleModels as $roleModel) {
+                foreach ($roleModel->permissions as $permission) {
+                    if (! $actor->can($permission->name)) {
+                        abort(403, 'You cannot assign roles with permissions you do not hold.');
+                    }
+                }
+            }
         }
     }
 }

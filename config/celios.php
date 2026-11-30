@@ -38,4 +38,23 @@ return [
         'enabled' => true,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Admin Panel Access Control (Explicit Allowlist / Filament Shield)
+    |--------------------------------------------------------------------------
+    |
+    | Only active users holding one of these roles OR the Shield panel access
+    | permission may access the Filament admin panel and admin API routes.
+    |
+    */
+
+    'panel_roles' => [
+        'super_admin',
+        'super-admin',
+        'admin',
+        'panel_user',
+    ],
+
+    'panel_access_permission' => 'Access:AdminPanel',
+
 ];

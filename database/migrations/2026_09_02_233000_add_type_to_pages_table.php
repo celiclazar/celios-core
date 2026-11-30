@@ -22,8 +22,22 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('pages', function (Blueprint $table) {
-            $table->dropColumn('type');
-        });
+        if (Schema::hasIndex('pages', 'pages_visible_type_idx')) {
+            Schema::table('pages', function (Blueprint $table) {
+                $table->dropIndex('pages_visible_type_idx');
+            });
+        }
+
+        if (Schema::hasIndex('pages', ['type'])) {
+            Schema::table('pages', function (Blueprint $table) {
+                $table->dropIndex(['type']);
+            });
+        }
+
+        if (Schema::hasColumn('pages', 'type')) {
+            Schema::table('pages', function (Blueprint $table) {
+                $table->dropColumn('type');
+            });
+        }
     }
 };

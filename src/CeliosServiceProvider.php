@@ -2,13 +2,13 @@
 
 namespace Celios\Core;
 
+use Awcodes\Curator\Models\Media as CuratorMedia;
 use BezhanSalleh\LanguageSwitch\Http\Middleware\SwitchLanguageLocale;
 use BezhanSalleh\LanguageSwitch\LanguageSwitch;
 use Celios\Core\Console\Commands\CeliosAssetsCommand;
 use Celios\Core\Console\Commands\GenerateSitemapCommand;
 use Celios\Core\Console\Commands\InstallCeliosCommand;
 use Celios\Core\Console\Commands\MakeModuleCommand;
-use Celios\Core\Console\Commands\ReleaseCeliosCommand;
 use Celios\Core\Console\Commands\UpdateCeliosCommand;
 use Celios\Core\Enums\DocumentAccessLevel;
 use Celios\Core\Enums\PageType;
@@ -16,16 +16,20 @@ use Celios\Core\Filament\Traits\HasModuleToggle;
 use Celios\Core\Http\Middleware\AdminAccess;
 use Celios\Core\Http\Middleware\ApiLocalizationMiddleware;
 use Celios\Core\Http\Middleware\EnsureModuleEnabled;
+use Celios\Core\Http\Middleware\EnsureUserIsActive;
 use Celios\Core\Http\Middleware\LocalizationMiddleware;
 use Celios\Core\Http\Middleware\SecurityHeadersMiddleware;
 use Celios\Core\Listeners\SecurityEventSubscriber;
 use Celios\Core\Livewire\Hooks\EnsureModuleEnabledHook;
+use Celios\Core\Models\Brand;
 use Celios\Core\Models\Category;
 use Celios\Core\Models\Document;
 use Celios\Core\Models\DocumentCategory;
 use Celios\Core\Models\Form;
 use Celios\Core\Models\FormSubmission;
+use Celios\Core\Models\Media;
 use Celios\Core\Models\Menu;
+use Celios\Core\Models\MenuItem;
 use Celios\Core\Models\NewsletterCampaign;
 use Celios\Core\Models\NewsletterSubscriber;
 use Celios\Core\Models\Page;
@@ -35,11 +39,14 @@ use Celios\Core\Models\Setting;
 use Celios\Core\Models\User;
 use Celios\Core\Observers\SitemapObserver;
 use Celios\Core\Policies\ActivityPolicy;
+use Celios\Core\Policies\BrandPolicy;
 use Celios\Core\Policies\CategoryPolicy;
 use Celios\Core\Policies\DocumentCategoryPolicy;
 use Celios\Core\Policies\DocumentPolicy;
 use Celios\Core\Policies\FormPolicy;
 use Celios\Core\Policies\FormSubmissionPolicy;
+use Celios\Core\Policies\MediaPolicy;
+use Celios\Core\Policies\MenuItemPolicy;
 use Celios\Core\Policies\MenuPolicy;
 use Celios\Core\Policies\NewsletterCampaignPolicy;
 use Celios\Core\Policies\NewsletterSubscriberPolicy;
@@ -148,6 +155,24 @@ class CeliosServiceProvider extends ServiceProvider
                     'report' => false,
                 ],
             ]);
+        }
+
+        if (! config('filesystems.disks.backups')) {
+            config([
+                'filesystems.disks.backups' => [
+                    'driver' => 'local',
+                    'root' => storage_path('app/private/backups'),
+                    'serve' => false,
+                    'throw' => false,
+                    'report' => false,
+                ],
+            ]);
+        }
+
+        // Apply default Sanctum token expiration if not already configured by the host application
+        $tokenExpiration = config('security.api.token_expiration');
+        if (config('sanctum.expiration') === null && $tokenExpiration !== null && $tokenExpiration !== '') {
+            config(['sanctum.expiration' => (int) $tokenExpiration]);
         }
 
         // Ensure Livewire payload nesting depth accommodates nested Filament section/column builders
@@ -280,6 +305,7 @@ class CeliosServiceProvider extends ServiceProvider
         $router = $this->app['router'];
         $router->aliasMiddleware('module', EnsureModuleEnabled::class);
         $router->aliasMiddleware('admin.access', AdminAccess::class);
+        $router->aliasMiddleware('user.active', EnsureUserIsActive::class);
         if (class_exists(RoleMiddleware::class)) {
             $router->aliasMiddleware('role', RoleMiddleware::class);
             $router->aliasMiddleware('permission', PermissionMiddleware::class);
@@ -332,11 +358,17 @@ class CeliosServiceProvider extends ServiceProvider
         // 6. Superadmin Gate Authorization & Core Policies
         Gate::policy(Role::class, RolePolicy::class);
         Gate::policy(User::class, UserPolicy::class);
+        Gate::policy(Brand::class, BrandPolicy::class);
+        Gate::policy(Media::class, MediaPolicy::class);
+        if (class_exists(CuratorMedia::class)) {
+            Gate::policy(CuratorMedia::class, MediaPolicy::class);
+        }
         Gate::policy(Section::class, SectionPolicy::class);
         Gate::policy(Post::class, PostPolicy::class);
         Gate::policy(Page::class, PagePolicy::class);
         Gate::policy(Category::class, CategoryPolicy::class);
         Gate::policy(Menu::class, MenuPolicy::class);
+        Gate::policy(MenuItem::class, MenuItemPolicy::class);
         Gate::policy(Document::class, DocumentPolicy::class);
         Gate::policy(DocumentCategory::class, DocumentCategoryPolicy::class);
         Gate::policy(Form::class, FormPolicy::class);
@@ -345,7 +377,19 @@ class CeliosServiceProvider extends ServiceProvider
         Gate::policy(NewsletterSubscriber::class, NewsletterSubscriberPolicy::class);
         Gate::policy(Activity::class, ActivityPolicy::class);
 
-        Gate::before(function ($user, $ability) {
+        Gate::before(function ($user, string $ability, array $arguments = []) {
+            // Defer User and Role checks to UserPolicy / RolePolicy so self-deletion,
+            // super_admin protection, and system-role deletion invariants are always enforced.
+            $target = $arguments[0] ?? null;
+            if (
+                $target instanceof User
+                || $target === User::class
+                || $target instanceof Role
+                || $target === Role::class
+            ) {
+                return null;
+            }
+
             if (is_object($user) && method_exists($user, 'hasRole')) {
                 return ($user->hasRole('super_admin') || $user->hasRole('super-admin')) ? true : null;
             }
@@ -390,7 +434,6 @@ class CeliosServiceProvider extends ServiceProvider
                 InstallCeliosCommand::class,
                 UpdateCeliosCommand::class,
                 CeliosAssetsCommand::class,
-                ReleaseCeliosCommand::class,
                 GenerateSitemapCommand::class,
                 MakeModuleCommand::class,
             ]);

@@ -33,6 +33,15 @@ class ManageMenuLinks extends ManageRelatedRecords
 
     protected static string $relationship = 'menuItems';
 
+    public static function canAccess(array $parameters = []): bool
+    {
+        if (! isset($parameters['record']) || ! MenuResource::canEdit($parameters['record'])) {
+            return false;
+        }
+
+        return parent::canAccess($parameters);
+    }
+
     public function getTitle(): string
     {
         return __('menus.manage_links_for', [

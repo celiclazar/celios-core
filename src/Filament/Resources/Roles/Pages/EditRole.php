@@ -16,6 +16,19 @@ use Spatie\Permission\Models\Role;
 
 class EditRole extends EditRecord
 {
+    /**
+     * Infrastructure permissions that non-super-admins cannot grant unless they already hold them.
+     *
+     * @var array<int, string>
+     */
+    protected const SUPER_ADMIN_ONLY_PERMISSIONS = [
+        'View:BackupManager',
+        'View:QueueManager',
+        'View:CookieSettingsPage',
+        'View:ThemeSettingsPage',
+        'View:ManageModules',
+    ];
+
     public Collection $permissions;
 
     protected static string $resource = RoleResource::class;
@@ -34,11 +47,30 @@ class EditRole extends EditRecord
             ->filter(fn (mixed $permission, string $key): bool => ! in_array($key, ['name', 'guard_name', 'select_all', Utils::getTenantModelForeignKey()], true))
             ->values()
             ->flatten()
+            ->filter(fn (mixed $permission): bool => is_string($permission) && $permission !== '')
             ->unique();
 
         // Discard any newly submitted permissions that belong to disabled modules
         $activePermissions = FilamentShield::getEntitiesPermissions() ?? [];
         $this->permissions = $this->permissions->filter(fn (string $permission): bool => in_array($permission, $activePermissions, true));
+
+        // Prevent vertical privilege escalation via role editing
+        $actor = auth()->user();
+        $isSuperAdmin = $actor && method_exists($actor, 'hasAnyRole') && $actor->hasAnyRole(['super_admin', 'super-admin']);
+        if (! $isSuperAdmin) {
+            $isAdmin = $actor && method_exists($actor, 'hasRole') && $actor->hasRole('admin');
+            $this->permissions = $this->permissions->filter(function (string $permission) use ($actor, $isAdmin): bool {
+                if (in_array($permission, self::SUPER_ADMIN_ONLY_PERMISSIONS, true)) {
+                    return $actor && method_exists($actor, 'can') && $actor->can($permission);
+                }
+
+                if (! $isAdmin) {
+                    return $actor && method_exists($actor, 'can') && $actor->can($permission);
+                }
+
+                return true;
+            });
+        }
 
         if (Utils::isTenancyEnabled() && Arr::has($data, Utils::getTenantModelForeignKey()) && filled($data[Utils::getTenantModelForeignKey()])) {
             return Arr::only($data, ['name', 'guard_name', Utils::getTenantModelForeignKey()]);

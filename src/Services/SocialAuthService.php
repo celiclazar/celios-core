@@ -52,8 +52,20 @@ class SocialAuthService
      */
     public function handleProviderCallback(string $provider, SocialiteUser $socialiteUser): User
     {
+        $provider = strtolower(trim($provider));
+
         return DB::transaction(function () use ($provider, $socialiteUser) {
-            $rawData = method_exists($socialiteUser, 'getRaw') ? ($socialiteUser->getRaw() ?? []) : [];
+            $rawData = [];
+            if (method_exists($socialiteUser, 'getRaw')) {
+                $rawData = $socialiteUser->getRaw() ?? [];
+            } elseif (is_callable([$socialiteUser, 'getRaw'])) {
+                try {
+                    $rawData = $socialiteUser->getRaw() ?? [];
+                } catch (\Throwable) {
+                    $rawData = [];
+                }
+            }
+            $isEmailVerified = $this->isEmailVerifiedByProvider($provider, is_array($rawData) ? $rawData : []);
 
             $socialAccount = SocialAccount::where('provider', $provider)
                 ->where('provider_user_id', $socialiteUser->getId())
@@ -79,24 +91,28 @@ class SocialAuthService
                 return $linkedUser;
             }
 
-            $email = $socialiteUser->getEmail();
+            $rawEmail = $socialiteUser->getEmail();
+            $email = is_string($rawEmail) && trim($rawEmail) !== '' ? strtolower(trim($rawEmail)) : null;
             $user = null;
 
-            if ($email) {
-                $existingUser = User::where('email', $email)->first();
+            if ($email !== null) {
+                $existingUser = User::whereRaw('LOWER(email) = ?', [$email])->first();
 
                 if ($existingUser) {
                     if (! $this->isUserActive($existingUser)) {
                         throw new RuntimeException('User account is inactive.');
                     }
 
-                    // Reject auto-linking if OAuth provider explicitly reports unverified email
-                    if ($this->isExplicitlyUnverifiedEmail($rawData)) {
+                    // Fail-closed: require explicit provider-verified email claim before auto-linking
+                    if (! $isEmailVerified) {
                         throw new RuntimeException('OAuth provider email address is not verified.');
                     }
 
-                    // Block automatic linking onto privileged/admin accounts to prevent OAuth takeover
-                    if ($existingUser->hasAnyRole(['super_admin', 'super-admin', 'admin', 'panel_user'])) {
+                    // Block automatic linking onto any privileged/panel account to prevent OAuth takeover
+                    if (
+                        $existingUser->hasAdminPanelAccess()
+                        || $existingUser->roles()->where('name', '!=', 'user')->exists()
+                    ) {
                         throw new RuntimeException('Admin accounts must link social providers from authenticated profile settings.');
                     }
 
@@ -105,11 +121,15 @@ class SocialAuthService
             }
 
             if (! $user) {
+                if (! config('security.social.allow_registration', false)) {
+                    throw new RuntimeException('Social registration is disabled.');
+                }
+
                 $baseUsername = Str::slug($socialiteUser->getNickname() ?: $socialiteUser->getName() ?: 'user', '_');
                 $username = $baseUsername ?: 'user';
                 $counter = 1;
 
-                while (User::where('username', $username)->exists()) {
+                while (User::withTrashed()->where('username', $username)->exists()) {
                     $username = $baseUsername.'_'.$counter++;
                 }
 
@@ -119,9 +139,12 @@ class SocialAuthService
                     'email' => $email ?: "{$provider}_{$socialiteUser->getId()}@social.celios.host",
                     'password' => Hash::make(Str::random(32)),
                     'status' => 'active',
-                    'email_verified_at' => $this->isExplicitlyUnverifiedEmail($rawData) ? null : now(),
                     'avatar' => $socialiteUser->getAvatar(),
                 ]);
+
+                if ($isEmailVerified) {
+                    $user->forceFill(['email_verified_at' => now()])->save();
+                }
             }
 
             $user->socialAccounts()->create([
@@ -142,24 +165,32 @@ class SocialAuthService
 
     protected function isUserActive(User $user): bool
     {
-        return $user->status === true || $user->getRawOriginal('status') === 'active';
+        return $user->isActive();
     }
 
     /**
+     * Fail-closed verification: require an explicit truthy email verification claim from the OAuth provider.
+     *
      * @param  array<string, mixed>  $rawData
      */
-    protected function isExplicitlyUnverifiedEmail(array $rawData): bool
+    protected function isEmailVerifiedByProvider(string $provider, array $rawData): bool
     {
-        if (array_key_exists('email_verified', $rawData) && $rawData['email_verified'] === false) {
-            return true;
-        }
+        foreach (['email_verified', 'verified_email', 'verified'] as $claim) {
+            if (! array_key_exists($claim, $rawData)) {
+                continue;
+            }
 
-        if (array_key_exists('verified_email', $rawData) && $rawData['verified_email'] === false) {
-            return true;
-        }
+            $value = $rawData[$claim];
 
-        if (array_key_exists('verified', $rawData) && $rawData['verified'] === false) {
-            return true;
+            if ($value === true || $value === 1) {
+                return true;
+            }
+
+            if (is_string($value) && in_array(strtolower(trim($value)), ['true', '1'], true)) {
+                return true;
+            }
+
+            return false;
         }
 
         return false;

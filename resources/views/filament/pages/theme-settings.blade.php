@@ -81,7 +81,7 @@
                             <div class="flex items-center gap-2">
                                 @if(!$isActive && $id !== 'default' && $this->canDeleteThemes())
                                     <button type="button" 
-                                            wire:click="deleteTheme('{{ $id }}')"
+                                            wire:click="deleteTheme(@js($id))"
                                             wire:confirm="{{ __('themes.confirm_delete_theme', ['theme' => $theme->getName()]) }}"
                                             class="inline-flex items-center justify-center p-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
                                             title="{{ __('themes.delete_theme') }}">
@@ -92,7 +92,7 @@
                                 @if(!$isActive)
                                     <x-filament::button
                                         type="button"
-                                        wire:click="activateTheme('{{ $id }}')"
+                                        wire:click="activateTheme(@js($id))"
                                         size="xs"
                                         color="primary"
                                         icon="heroicon-m-arrow-right"

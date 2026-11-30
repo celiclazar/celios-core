@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('activity_log')) {
+            return;
+        }
+
         Schema::create('activity_log', function (Blueprint $table) {
             $table->id();
             $table->string('log_name')->nullable()->index();
@@ -17,8 +21,13 @@ return new class extends Migration
             $table->nullableMorphs('causer', 'causer');
             $table->json('attribute_changes')->nullable();
             $table->json('properties')->nullable();
-            $table->uuid('batch_uuid')->nullable();
+            $table->uuid('batch_uuid')->nullable()->index();
             $table->timestamps();
         });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('activity_log');
     }
 };

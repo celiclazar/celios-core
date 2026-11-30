@@ -9,7 +9,9 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
+use Spatie\Permission\Models\Role;
 
 class UserForm
 {
@@ -65,12 +67,40 @@ class UserForm
                             ->relationship(
                                 name: 'roles',
                                 titleAttribute: 'name',
-                                modifyQueryUsing: fn ($query) => (
-                                    auth()->user()?->hasRole('super_admin') || auth()->user()?->hasRole('super-admin')
-                                        ? $query
-                                        : $query->whereNotIn('name', ['super_admin', 'super-admin'])
-                                )
+                                modifyQueryUsing: function ($query) {
+                                    $actor = auth()->user();
+                                    if ($actor && method_exists($actor, 'hasAnyRole') && $actor->hasAnyRole(['super_admin', 'super-admin'])) {
+                                        return $query;
+                                    }
+
+                                    $query->whereNotIn('name', ['super_admin', 'super-admin', 'admin']);
+
+                                    // Non-admin actors can only assign roles whose permissions they personally possess
+                                    if ($actor && method_exists($actor, 'hasRole') && ! $actor->hasRole('admin')) {
+                                        $allowedRoleIds = Role::query()
+                                            ->whereNotIn('name', ['super_admin', 'super-admin', 'admin'])
+                                            ->with('permissions')
+                                            ->get()
+                                            ->filter(function (Role $role) use ($actor): bool {
+                                                foreach ($role->permissions as $permission) {
+                                                    if (! $actor->can($permission->name)) {
+                                                        return false;
+                                                    }
+                                                }
+
+                                                return true;
+                                            })
+                                            ->pluck('id')
+                                            ->all();
+
+                                        $query->whereIn('id', $allowedRoleIds);
+                                    }
+
+                                    return $query;
+                                }
                             )
+                            ->disabled(fn (?Model $record): bool => $record !== null && (int) $record->getKey() === (int) auth()->id())
+                            ->dehydrated(fn (?Model $record): bool => $record === null || (int) $record->getKey() !== (int) auth()->id())
                             ->multiple()
                             ->preload()
                             ->searchable(),
@@ -82,6 +112,7 @@ class UserForm
                             ->label(fn () => __('fields.status_active'))
                             ->onColor('success')
                             ->offColor('danger')
+                            ->disabled(fn (?Model $record): bool => $record !== null && (int) $record->getKey() === (int) auth()->id())
                             ->default(true),
 
                         DateTimePicker::make('email_verified_at')

@@ -35,6 +35,24 @@ class HtmlSanitizer
         'script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed',
         'applet', 'svg', 'math', 'form', 'input', 'button', 'textarea', 'select',
         'option', 'meta', 'link', 'base', 'noscript', 'template',
+        'xmp', 'noembed', 'noframes', 'plaintext', 'listing', 'title',
+    ];
+
+    /**
+     * Explicit allowlist of safe inline CSS properties for email/rich-text mode.
+     *
+     * @var array<int, string>
+     */
+    protected array $allowedCssProperties = [
+        'color', 'background-color',
+        'font-family', 'font-size', 'font-weight', 'font-style',
+        'text-align', 'text-decoration', 'line-height', 'letter-spacing',
+        'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+        'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+        'border', 'border-top', 'border-right', 'border-bottom', 'border-left',
+        'border-color', 'border-width', 'border-style', 'border-radius',
+        'width', 'max-width', 'min-width', 'height', 'max-height', 'min-height',
+        'vertical-align', 'white-space', 'word-break', 'display',
     ];
 
     /**
@@ -63,11 +81,11 @@ class HtmlSanitizer
 
         try {
             $dom = new DOMDocument('1.0', 'UTF-8');
-            $wrapped = '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body><div id="__celios_sanitizer_root__">'.$html.'</div></body></html>';
+            $wrapped = '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>'.$html.'</body></html>';
 
             $dom->loadHTML($wrapped, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET | LIBXML_COMPACT);
 
-            $root = $dom->getElementById('__celios_sanitizer_root__');
+            $root = $dom->getElementsByTagName('body')->item(0);
             if (! $root) {
                 return e($html);
             }
@@ -104,7 +122,7 @@ class HtmlSanitizer
                 }
 
                 if (! in_array($tag, $this->allowedTags, true)) {
-                    // Unwrap disallowed non-executable tags, preserving safe inner text/children
+                    // Unwrap disallowed non-executable tags, preserving only safe inner children
                     $this->sanitizeNodeChildren($child, $allowSafeInlineStyles);
                     while ($child->firstChild) {
                         $parent->insertBefore($child->firstChild, $child);
@@ -116,7 +134,8 @@ class HtmlSanitizer
 
                 $this->sanitizeAttributes($child, $tag, $allowSafeInlineStyles);
                 $this->sanitizeNodeChildren($child, $allowSafeInlineStyles);
-            } elseif ($child->nodeType === XML_COMMENT_NODE || $child->nodeType === XML_PI_NODE) {
+            } elseif ($child->nodeType !== XML_TEXT_NODE) {
+                // Strictly drop CDATA sections, comments, processing instructions, etc.
                 $parent->removeChild($child);
             }
         }
@@ -143,8 +162,13 @@ class HtmlSanitizer
                 continue;
             }
 
-            if ($attrName === 'style' && ! $this->isSafeInlineStyle($attr->value)) {
-                $toRemove[] = $attr->name;
+            if ($attrName === 'style') {
+                $sanitizedStyle = $this->sanitizeInlineStyle($attr->value);
+                if ($sanitizedStyle === '') {
+                    $toRemove[] = $attr->name;
+                } else {
+                    $element->setAttribute('style', $sanitizedStyle);
+                }
 
                 continue;
             }
@@ -206,7 +230,44 @@ class HtmlSanitizer
 
     protected function isSafeInlineStyle(string $style): bool
     {
-        return preg_match('/(expression|javascript|vbscript|behavior|-moz-binding|@import|url\s*\()/i', $style) !== 1;
+        return $this->sanitizeInlineStyle($style) !== '';
+    }
+
+    protected function sanitizeInlineStyle(string $style): string
+    {
+        // Reject CSS escape sequences, comments, functional expressions, or control characters upfront
+        if (preg_match('/[\\\\\x00-\x1F\x7F]|\/\*|\*\/|\(|\)|@import|expression|javascript|vbscript|behavior|-moz-binding/i', $style) === 1) {
+            return '';
+        }
+
+        $safeDeclarations = [];
+
+        foreach (explode(';', $style) as $declaration) {
+            $declaration = trim($declaration);
+            if ($declaration === '' || ! str_contains($declaration, ':')) {
+                continue;
+            }
+
+            [$property, $value] = explode(':', $declaration, 2);
+            $property = strtolower(trim($property));
+            $value = trim($value);
+
+            if ($value === '' || ! in_array($property, $this->allowedCssProperties, true)) {
+                continue;
+            }
+
+            if ($property === 'display') {
+                if (! in_array(strtolower($value), ['block', 'inline', 'inline-block', 'table', 'table-cell', 'table-row', 'none'], true)) {
+                    continue;
+                }
+            } elseif (preg_match('/^[#a-zA-Z0-9.,%\s\'"+_-]+$/', $value) !== 1) {
+                continue;
+            }
+
+            $safeDeclarations[] = "{$property}: {$value}";
+        }
+
+        return implode('; ', $safeDeclarations);
     }
 
     protected function isSafeSrcset(string $srcset): bool

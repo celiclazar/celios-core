@@ -10,12 +10,14 @@ use Celios\Core\Filament\Resources\Roles\Pages\CreateRole;
 use Celios\Core\Filament\Resources\Roles\Pages\EditRole;
 use Celios\Core\Filament\Resources\Roles\Pages\ListRoles;
 use Celios\Core\Filament\Resources\Roles\Pages\ViewRole;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
@@ -39,7 +41,11 @@ class RoleResource extends BaseRoleResource
                                         ignoreRecord: true,
                                         modifyRuleUsing: fn (Unique $rule): Unique => Utils::isTenancyEnabled() ? $rule->where(Utils::getTenantModelForeignKey(), Filament::getTenant()?->getKey()) : $rule
                                     )
-                                    ->rules([Rule::notIn(['super_admin', 'super-admin'])])
+                                    ->rules([
+                                        fn (?Model $record): array => in_array($record?->getAttribute('name'), ['super_admin', 'super-admin'], true)
+                                            ? []
+                                            : [Rule::notIn(['super_admin', 'super-admin'])],
+                                    ])
                                     ->disabled(fn (?Model $record): bool => in_array($record?->getAttribute('name'), ['admin', 'panel_user', 'super_admin', 'super-admin'], true))
                                     ->dehydrated()
                                     ->required()
@@ -69,6 +75,15 @@ class RoleResource extends BaseRoleResource
                     ])
                     ->columnSpanFull(),
                 static::getShieldFormComponents(),
+            ]);
+    }
+
+    #[Override]
+    public static function table(Table $table): Table
+    {
+        return parent::table($table)
+            ->toolbarActions([
+                DeleteBulkAction::make()->authorizeIndividualRecords(),
             ]);
     }
 

@@ -18,7 +18,9 @@
     loading: false,
     successMessage: '',
     errorMessage: '',
+    fallbackError: @js(__('newsletter.submission_failed')),
     async submitForm(e) {
+        if (this.loading) return;
         this.loading = true;
         this.errorMessage = '';
         this.successMessage = '';
@@ -38,10 +40,10 @@
                 this.successMessage = data.message;
                 e.target.reset();
             } else {
-                this.errorMessage = data.message || '{{ __('newsletter.submission_failed') }}';
+                this.errorMessage = data.message || this.fallbackError;
             }
         } catch (err) {
-            this.errorMessage = '{{ __('newsletter.submission_failed') }}';
+            this.errorMessage = this.fallbackError;
         } finally {
             this.loading = false;
         }

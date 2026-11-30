@@ -52,6 +52,10 @@ class RolePolicy
             return false;
         }
 
+        if ($role->name === 'admin' && ! $this->isAdmin($authUser)) {
+            return false;
+        }
+
         return $this->isAdmin($authUser) || $authUser->can('Update:Role');
     }
 

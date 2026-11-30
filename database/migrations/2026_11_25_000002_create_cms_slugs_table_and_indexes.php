@@ -29,24 +29,16 @@ return new class extends Migration
             });
         }
 
-        if (Schema::hasTable('pages')) {
-            try {
-                Schema::table('pages', function (Blueprint $table) {
-                    $table->index(['is_visible', 'type'], 'pages_visible_type_idx');
-                });
-            } catch (Throwable) {
-                // Index may already exist
-            }
+        if (Schema::hasTable('pages') && ! Schema::hasIndex('pages', 'pages_visible_type_idx')) {
+            Schema::table('pages', function (Blueprint $table) {
+                $table->index(['is_visible', 'type'], 'pages_visible_type_idx');
+            });
         }
 
-        if (Schema::hasTable('posts')) {
-            try {
-                Schema::table('posts', function (Blueprint $table) {
-                    $table->index(['is_published', 'published_at'], 'posts_published_idx');
-                });
-            } catch (Throwable) {
-                // Index may already exist
-            }
+        if (Schema::hasTable('posts') && ! Schema::hasIndex('posts', 'posts_published_idx')) {
+            Schema::table('posts', function (Blueprint $table) {
+                $table->index(['is_published', 'published_at'], 'posts_published_idx');
+            });
         }
 
         // Backfill pre-existing records across all translatable slug models
@@ -59,6 +51,18 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (Schema::hasTable('pages') && Schema::hasIndex('pages', 'pages_visible_type_idx')) {
+            Schema::table('pages', function (Blueprint $table) {
+                $table->dropIndex('pages_visible_type_idx');
+            });
+        }
+
+        if (Schema::hasTable('posts') && Schema::hasIndex('posts', 'posts_published_idx')) {
+            Schema::table('posts', function (Blueprint $table) {
+                $table->dropIndex('posts_published_idx');
+            });
+        }
+
         Schema::dropIfExists('cms_slugs');
     }
 };

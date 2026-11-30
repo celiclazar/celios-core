@@ -92,6 +92,21 @@ return [
     */
     'api' => [
         'allow_registration' => (bool) env('SECURITY_API_ALLOW_REGISTRATION', true),
+        // Default Sanctum personal access token TTL in minutes (10080 = 7 days).
+        'token_expiration' => env('SANCTUM_EXPIRATION', 10080),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Social OAuth Authentication Controls
+    |--------------------------------------------------------------------------
+    |
+    | Disabled by default so enabling OAuth for admin SSO does not allow
+    | arbitrary public account provisioning.
+    |
+    */
+    'social' => [
+        'allow_registration' => (bool) env('SECURITY_SOCIAL_ALLOW_REGISTRATION', false),
     ],
 
     /*
