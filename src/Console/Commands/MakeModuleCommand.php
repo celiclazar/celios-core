@@ -23,14 +23,35 @@ class MakeModuleCommand extends Command
      */
     public function handle(): int
     {
-        $rawName = $this->argument('name');
+        $rawName = trim((string) $this->argument('name'));
+        if (! preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $rawName)) {
+            $this->error("Invalid module name [{$rawName}]. Use only ASCII letters, digits, hyphens, and underscores, starting with a letter.");
+
+            return self::FAILURE;
+        }
+
+        $pathOption = (string) $this->option('path');
+        if (! in_array($pathOption, ['packages', 'Modules'], true)) {
+            $this->error("Invalid --path option [{$pathOption}]. Allowed values are 'packages' or 'Modules'.");
+
+            return self::FAILURE;
+        }
+
         $studlyName = Str::studly($rawName);
         $kebabName = Str::kebab($rawName);
         $snakeName = Str::snake($rawName);
 
-        $modulePath = $this->option('path') === 'Modules'
-            ? base_path("Modules/{$studlyName}")
-            : base_path("packages/{$kebabName}");
+        $baseDir = base_path($pathOption);
+        $resolvedBase = realpath($baseDir) ?: $baseDir;
+        $folderName = $pathOption === 'Modules' ? $studlyName : $kebabName;
+
+        if ($folderName === '' || str_contains($folderName, '/') || str_contains($folderName, '\\') || str_contains($folderName, '..')) {
+            $this->error('Invalid resolved module directory name.');
+
+            return self::FAILURE;
+        }
+
+        $modulePath = $resolvedBase.DIRECTORY_SEPARATOR.$folderName;
 
         if (File::exists($modulePath)) {
             $this->error("Module [{$studlyName}] already exists at {$modulePath}!");
@@ -60,8 +81,8 @@ class MakeModuleCommand extends Command
             'type' => 'library',
             'license' => 'MIT',
             'require' => [
-                'php' => '^8.3',
-                'illuminate/support' => '^11.0|^12.0|^13.0',
+                'php' => '^8.4 || ^8.5',
+                'illuminate/support' => '^12.0|^13.0',
             ],
             'autoload' => [
                 'psr-4' => [

@@ -67,7 +67,7 @@ class DocumentController extends Controller
         // If category is marked internal, ensure user has access
         if ($category->is_internal) {
             $user = auth()->user();
-            if (! $user || ! ($user->can('View:Document') || $user->hasRole(['super_admin', 'admin', 'panel_user']))) {
+            if (! $user || ! $user->isActive() || ! ($user->can('View:Document') || $user->hasAnyRole(['super_admin', 'super-admin', 'admin']))) {
                 abort(403, __('documents.unauthorized'));
             }
         }
@@ -160,6 +160,10 @@ class DocumentController extends Controller
             abort(401, 'Invalid or expired download signature.');
         }
 
+        if (! $document->isPublishedNow()) {
+            abort(404);
+        }
+
         $user = auth()->user();
         if (! $document->canAccess($user)) {
             abort(403, __('documents.unauthorized'));
@@ -238,7 +242,7 @@ class DocumentController extends Controller
         $user = auth()->user();
         $document = Document::findOrFail($id);
 
-        if (! $user || ! Gate::forUser($user)->allows('view', $document)) {
+        if (! $user || ! $user->isActive() || ! Gate::forUser($user)->allows('view', $document)) {
             abort(403);
         }
 
@@ -260,7 +264,7 @@ class DocumentController extends Controller
         $user = auth()->user();
         $document = Document::findOrFail($id);
 
-        if (! $user || ! Gate::forUser($user)->allows('view', $document)) {
+        if (! $user || ! $user->isActive() || ! Gate::forUser($user)->allows('view', $document)) {
             abort(403);
         }
 

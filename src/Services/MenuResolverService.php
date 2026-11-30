@@ -360,7 +360,8 @@ class MenuResolverService
      */
     public function formatCustomUrl(string $url, ?string $locale = null): string
     {
-        $url = trim($url);
+        // Strip ASCII control characters (e.g. tabs, CR/LF, NUL) before scheme inspection
+        $url = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $url));
 
         if ($url === '' || $url === '#') {
             return '#';
@@ -371,19 +372,31 @@ class MenuResolverService
             return $url;
         }
 
-        // Block dangerous scripting and data action schemes
-        if (preg_match('/^(javascript:|data:|vbscript:)/i', trim($url))) {
+        // Reject protocol-relative URLs (//evil.example)
+        if (str_starts_with($url, '//')) {
             return '#';
         }
 
-        // Action schemes (mailto:, tel:)
-        if (preg_match('/^(mailto:|tel:)/i', $url)) {
-            return $url;
+        // Strict scheme allowlist (check whitespace-stripped probe to defeat obfuscated schemes)
+        $schemeProbe = (string) preg_replace('/\s+/', '', $url);
+        if (preg_match('/^([a-z][a-z0-9+.\-]*):/i', $schemeProbe, $matches)) {
+            $scheme = strtolower($matches[1]);
+
+            if (in_array($scheme, ['mailto', 'tel'], true)) {
+                return $url;
+            }
+
+            if (in_array($scheme, ['http', 'https'], true) && preg_match('/^https?:\/\//i', $url)) {
+                return $url;
+            }
+
+            return '#';
         }
 
-        // Absolute protocol URLs (http://, https://, //)
-        if (preg_match('/^(https?:)?\/\//i', $url)) {
-            return $url;
+        // Reject malformed colon-bearing prefixes before first path/query/fragment delimiter
+        $beforeDelimiter = strcspn($url, '/?#');
+        if (str_contains(substr($url, 0, $beforeDelimiter), ':')) {
+            return '#';
         }
 
         // URLs starting with www.

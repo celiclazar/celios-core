@@ -3,8 +3,10 @@
 namespace Celios\Core\Filament\Resources\Documents\Schemas;
 
 use Celios\Core\Enums\DocumentAccessLevel;
+use Celios\Core\Exceptions\MalwareDetectedException;
 use Celios\Core\Models\Document;
 use Celios\Core\Models\DocumentCategory;
+use Celios\Core\Services\Security\FileScannerInterface;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -15,6 +17,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Schema;
+use Illuminate\Http\UploadedFile;
 use Spatie\Permission\Models\Role;
 
 class DocumentForm
@@ -77,8 +80,37 @@ class DocumentForm
                             ->disk('documents')
                             ->directory('files')
                             ->visibility('private')
-                            ->preserveFilenames()
                             ->storeFileNamesIn('file_name')
+                            ->acceptedFileTypes([
+                                'application/pdf',
+                                'application/msword',
+                                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                                'application/vnd.ms-excel',
+                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                'application/vnd.ms-powerpoint',
+                                'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                                'text/plain',
+                                'text/csv',
+                                'image/jpeg',
+                                'image/png',
+                                'image/webp',
+                                'application/zip',
+                            ])
+                            ->rule(function (): \Closure {
+                                return function (string $attribute, mixed $value, \Closure $fail): void {
+                                    if (! $value instanceof UploadedFile) {
+                                        return;
+                                    }
+
+                                    try {
+                                        app(FileScannerInterface::class)->scan($value);
+                                    } catch (MalwareDetectedException) {
+                                        $fail('The uploaded file failed security scanning.');
+                                    } catch (\RuntimeException) {
+                                        $fail('Security scanning service is currently unavailable.');
+                                    }
+                                };
+                            })
                             ->required(fn (?Document $record) => $record === null)
                             ->maxSize(51200) // 50MB
                             ->helperText(__('documents.file_helper'))

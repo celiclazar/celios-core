@@ -7,6 +7,7 @@ use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Celios\Core\Filament\Pages\Auth\EditProfile;
 use Celios\Core\Filament\Pages\Dashboard;
 use Celios\Core\Http\Middleware\EnsureFilamentModuleEnabled;
+use Celios\Core\Http\Middleware\SecurityHeadersMiddleware;
 use Celios\Core\Services\ModuleRegistry;
 use Celios\Core\Support\Themes\ThemePaletteRegistry;
 use Filament\Contracts\Plugin;
@@ -297,6 +298,9 @@ class CeliosPlugin implements Plugin
                     ->label('My Profile')
                     ->url(fn (): string => EditProfile::getUrl())
                     ->icon('heroicon-m-user-circle'),
+            ])
+            ->middleware([
+                SecurityHeadersMiddleware::class,
             ])
             ->authMiddleware([
                 EnsureFilamentModuleEnabled::class,

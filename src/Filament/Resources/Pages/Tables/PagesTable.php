@@ -107,6 +107,7 @@ class PagesTable
                         ->label(fn () => __('actions.publish'))
                         ->icon('heroicon-m-cloud-arrow-up')
                         ->color('success')
+                        ->authorize('update')
                         ->requiresConfirmation()
                         ->hidden(fn (Page $record): bool => empty($record->draft_content))
                         ->action(function (Page $record): void {

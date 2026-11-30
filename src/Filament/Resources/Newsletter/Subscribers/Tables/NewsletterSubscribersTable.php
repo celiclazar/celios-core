@@ -87,6 +87,7 @@ class NewsletterSubscribersTable
                     ->label('Resend Confirmation')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('warning')
+                    ->authorize('update')
                     ->visible(fn (NewsletterSubscriber $record): bool => $record->status === 'pending')
                     ->requiresConfirmation()
                     ->action(function (NewsletterSubscriber $record) {

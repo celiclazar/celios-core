@@ -81,7 +81,7 @@ class DocumentController extends Controller
     {
         $user = $request->user('sanctum');
 
-        if (! $document->is_published || ! $document->canAccess($user)) {
+        if (! $document->isPublishedNow() || ! $document->canAccess($user)) {
             return response()->json([
                 'message' => 'Unauthorized or document unavailable.',
             ], 403);
@@ -119,7 +119,7 @@ class DocumentController extends Controller
     {
         $user = $request->user('sanctum');
 
-        if (! $document->is_published || ! $document->canAccess($user)) {
+        if (! $document->isPublishedNow() || ! $document->canAccess($user)) {
             return response()->json([
                 'message' => 'Unauthorized or document unavailable.',
             ], 403);

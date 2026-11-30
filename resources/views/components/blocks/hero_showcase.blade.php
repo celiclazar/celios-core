@@ -16,13 +16,13 @@
     $subtitle = $get('subtitle', '');
 
     $primaryText = $get('button_primary_text', '');
-    $primaryUrl = $data['button_primary_url'] ?? url('/admin');
+    $primaryUrl = safe_url($data['button_primary_url'] ?? url('/admin'));
 
     $secondaryText = $get('button_secondary_text', '');
-    $secondaryUrl = $data['button_secondary_url'] ?? '#';
+    $secondaryUrl = safe_url($data['button_secondary_url'] ?? '#');
 
     $tertiaryText = $get('button_tertiary_text', '');
-    $tertiaryUrl = $data['button_tertiary_url'] ?? '#';
+    $tertiaryUrl = safe_url($data['button_tertiary_url'] ?? '#');
 
     $metrics = is_array($data['metrics'] ?? null) ? $data['metrics'] : [];
 @endphp

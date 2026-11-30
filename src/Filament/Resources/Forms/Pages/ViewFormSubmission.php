@@ -25,6 +25,7 @@ class ViewFormSubmission extends ViewRecord
                 ->label(fn () => $this->record->is_read ? __('forms.mark_as_unread') : __('forms.mark_as_read'))
                 ->icon(fn () => $this->record->is_read ? 'heroicon-o-envelope' : 'heroicon-o-check-circle')
                 ->color(fn () => $this->record->is_read ? 'warning' : 'success')
+                ->authorize('update')
                 ->action(function () {
                     $this->record->update(['is_read' => ! $this->record->is_read]);
                     $this->record->refresh();

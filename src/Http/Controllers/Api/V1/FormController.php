@@ -225,8 +225,8 @@ class FormController extends Controller
      */
     public function markSubmissionRead(Request $request, Form $form, FormSubmission $submission): FormSubmissionResource
     {
-        $this->authorize('update', $submission);
         abort_unless($submission->form_id === $form->id, 404);
+        $this->authorize('update', $submission);
 
         $submission->update([
             'is_read' => $request->boolean('is_read', true),
@@ -240,8 +240,8 @@ class FormController extends Controller
      */
     public function destroySubmission(Form $form, FormSubmission $submission): JsonResponse
     {
-        $this->authorize('delete', $submission);
         abort_unless($submission->form_id === $form->id, 404);
+        $this->authorize('delete', $submission);
 
         $submission->delete();
 

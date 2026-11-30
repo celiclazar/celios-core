@@ -13,7 +13,7 @@
     $btnText = $get('button_text', __('actions.open') ?: 'Open Admin');
     $note1 = $get('footer_note_1', '');
     $note2 = $get('footer_note_2', '');
-    $adminUrl = $data['admin_url'] ?? url('/admin');
+    $adminUrl = safe_url($data['admin_url'] ?? url('/admin'), allowMailtoTel: false);
 @endphp
 
 <!-- POZIV NA AKCIJU (TEST MODE BANNER) -->

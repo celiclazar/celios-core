@@ -153,7 +153,7 @@ class Form extends Model
             return false;
         }
 
-        if (method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
+        if (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['super_admin', 'super-admin'])) {
             return true;
         }
 

@@ -18,14 +18,20 @@
                         'caption' => $m->caption ?? '',
                     ];
                 } elseif (is_string($img) && (str_starts_with($img, 'http') || str_starts_with($img, '/'))) {
-                    $resolvedImages[] = [
-                        'url' => $img,
-                        'alt' => 'Gallery image',
-                        'caption' => '',
-                    ];
+                    $safeImgUrl = safe_url($img, allowMailtoTel: false, fallback: '');
+                    if ($safeImgUrl !== '') {
+                        $resolvedImages[] = [
+                            'url' => $safeImgUrl,
+                            'alt' => 'Gallery image',
+                            'caption' => '',
+                        ];
+                    }
                 }
             } elseif (is_array($img) && isset($img['url'])) {
-                $resolvedImages[] = $img;
+                $safeImgUrl = safe_url((string) $img['url'], allowMailtoTel: false, fallback: '');
+                if ($safeImgUrl !== '') {
+                    $resolvedImages[] = array_merge($img, ['url' => $safeImgUrl]);
+                }
             }
         }
     }

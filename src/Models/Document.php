@@ -55,10 +55,12 @@ class Document extends Model
             if ($document->file_path) {
                 $disk = Storage::disk('documents');
                 if ($disk->exists($document->file_path)) {
-                    if (blank($document->file_size) || $document->file_size === 0) {
+                    $pathChanged = $document->isDirty('file_path');
+
+                    if ($pathChanged || blank($document->file_size) || $document->file_size === 0) {
                         $document->file_size = $disk->size($document->file_path);
                     }
-                    if (blank($document->file_type)) {
+                    if ($pathChanged || blank($document->file_type)) {
                         $document->file_type = strtolower(pathinfo($document->file_path, PATHINFO_EXTENSION));
                     }
                     if (blank($document->file_name)) {
@@ -118,6 +120,12 @@ class Document extends Model
             DocumentAccessLevel::ROLES => $user !== null && ! empty($this->allowed_roles) && $user->hasAnyRole($this->allowed_roles),
             DocumentAccessLevel::INTERNAL => $user !== null && ($user->can('View:Document') || $user->hasAnyRole(['super_admin', 'super-admin', 'admin'])),
         };
+    }
+
+    public function isPublishedNow(): bool
+    {
+        return (bool) $this->is_published
+            && ($this->published_at === null || $this->published_at->lte(now()));
     }
 
     public function scopePublished($query)

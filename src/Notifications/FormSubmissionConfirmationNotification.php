@@ -37,7 +37,10 @@ class FormSubmissionConfirmationNotification extends Notification implements Sho
             ? str_replace('•', '-', $customSubject)
             : __('forms.confirmation_email_default_subject', ['form' => $formTitle]);
 
-        $clientName = $data['name'] ?? null;
+        $rawClientName = $data['name'] ?? null;
+        $clientName = is_string($rawClientName)
+            ? trim((string) preg_replace('/[\r\n]+/', ' ', $rawClientName))
+            : null;
         $greeting = filled($clientName)
             ? "Hi {$clientName},"
             : __('forms.confirmation_email_default_greeting');
@@ -53,8 +56,10 @@ class FormSubmissionConfirmationNotification extends Notification implements Sho
         }
 
         if (filled($customBody)) {
-            $cleanBody = trim(strip_tags($customBody, '<strong><em><b><i><a><br>'));
-            $mail->line(new HtmlString($cleanBody));
+            $cleanBody = trim(sanitize_html($customBody));
+            if ($cleanBody !== '') {
+                $mail->line(new HtmlString($cleanBody));
+            }
         } else {
             $mail->line(__('forms.confirmation_email_default_body', ['form' => $formTitle]));
         }
@@ -75,12 +80,24 @@ class FormSubmissionConfirmationNotification extends Notification implements Sho
             }
 
             if (is_array($val)) {
-                $val = implode(', ', $val);
+                $val = implode(', ', array_map('strval', $val));
             }
 
-            $mail->line("**{$label}**: ".Str::limit((string) $val, 120));
+            $safeLabel = $this->escapeMarkdown((string) $label);
+            $safeVal = $this->escapeMarkdown(Str::limit((string) $val, 120));
+
+            $mail->line("**{$safeLabel}**: {$safeVal}");
         }
 
         return $mail;
+    }
+
+    protected function escapeMarkdown(string $value): string
+    {
+        return str_replace(
+            ['\\', '`', '*', '_', '{', '}', '[', ']', '(', ')', '#', '<', '>', '|', '~'],
+            ['\\\\', '\`', '\*', '\_', '\{', '\}', '\[', '\]', '\(', '\)', '\#', '&lt;', '&gt;', '\|', '\~'],
+            $value
+        );
     }
 }

@@ -12,7 +12,8 @@
     $btnText = is_array($data['button_text'] ?? null) 
         ? ($data['button_text'][$locale] ?? $data['button_text']['sr'] ?? $data['button_text']['en'] ?? null) 
         : ($data['button_text'] ?? null);
-    $btnUrl = $data['button_url'] ?? null;
+    $rawBtnUrl = $data['button_url'] ?? null;
+    $btnUrl = filled($rawBtnUrl) ? safe_url((string) $rawBtnUrl) : null;
 @endphp
 
 @if(!empty($images) && is_array($images))
@@ -28,6 +29,7 @@
                             $mediaClass = config('curator.model', \Awcodes\Curator\Models\Media::class);
                             $media = (is_string($imagePath) || is_numeric($imagePath)) ? $mediaClass::find($imagePath) : null;
                             $imgSrc = $media?->url ?? (is_string($imagePath) && (str_starts_with($imagePath, 'http') || str_starts_with($imagePath, '/')) ? $imagePath : (is_string($imagePath) ? \Illuminate\Support\Facades\Storage::url($imagePath) : ''));
+                            $imgSrc = safe_url($imgSrc, allowMailtoTel: false, fallback: '');
                         @endphp
                         @if(!empty($imgSrc))
                             <div class="swiper-slide relative bg-surface-container">

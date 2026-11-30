@@ -7,15 +7,16 @@
             ?? $default;
     };
 
-    $photoUrl = $data['photo_url'] ?? '';
+    $photoUrl = safe_url($data['photo_url'] ?? '', allowMailtoTel: false, fallback: '');
     $authorName = $data['author_name'] ?? '';
     $authorRole = $data['author_role'] ?? '';
     $authorLocation = $data['author_location'] ?? '';
     $authorEmail = $data['author_email'] ?? '';
 
-    $github = $data['github_url'] ?? '#';
-    $linkedin = $data['linkedin_url'] ?? '#';
-    $twitter = $data['twitter_url'] ?? '#';
+    $github = safe_url($data['github_url'] ?? '#', allowMailtoTel: false);
+    $linkedin = safe_url($data['linkedin_url'] ?? '#', allowMailtoTel: false);
+    $twitter = safe_url($data['twitter_url'] ?? '#', allowMailtoTel: false);
+    $mailtoHref = filled($authorEmail) ? safe_url('mailto:'.trim((string) $authorEmail)) : '#';
 
     $sectionTag = $get('section_tag', '');
     $sectionHeading = $get('section_heading', '');
@@ -65,7 +66,7 @@
                     <a class="p-2 rounded-xl bg-surface-container-low hover:bg-surface-container hover:text-primary text-on-surface-variant transition-colors" href="{{ $twitter }}" title="Twitter / X">
                         <span class="material-symbols-outlined text-xl">alternate_email</span>
                     </a>
-                    <a class="p-2 rounded-xl bg-surface-container-low hover:bg-surface-container hover:text-primary text-on-surface-variant transition-colors" href="mailto:{{ $authorEmail }}" title="Direktan Email">
+                    <a class="p-2 rounded-xl bg-surface-container-low hover:bg-surface-container hover:text-primary text-on-surface-variant transition-colors" href="{{ $mailtoHref }}" title="Direktan Email">
                         <span class="material-symbols-outlined text-xl">mail</span>
                     </a>
                 </div>

@@ -164,6 +164,10 @@ class Page extends Model
     {
         $rev = $revision instanceof PageRevision ? $revision : $this->revisions()->findOrFail($revision);
 
+        if ((int) $rev->page_id !== (int) $this->getKey()) {
+            throw new \InvalidArgumentException('Revision does not belong to this page.');
+        }
+
         return $this->update([
             'draft_content' => $rev->content,
         ]);

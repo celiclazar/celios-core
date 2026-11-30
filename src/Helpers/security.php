@@ -62,3 +62,60 @@ if (! function_exists('is_safe_inline_preview_mime')) {
         ], true);
     }
 }
+
+if (! function_exists('safe_url')) {
+    /**
+     * Validate and normalize a URL for safe use in HTML href/src attributes.
+     * Rejects control-character obfuscated schemes, javascript:/vbscript:/data: URIs,
+     * and protocol-relative URLs (//host).
+     */
+    function safe_url(?string $url, bool $allowMailtoTel = true, string $fallback = '#'): string
+    {
+        if ($url === null) {
+            return $fallback;
+        }
+
+        $cleaned = preg_replace('/[\x00-\x1F\x7F]+/', '', $url);
+        $cleaned = trim((string) $cleaned);
+
+        if ($cleaned === '') {
+            return $fallback;
+        }
+
+        // Same-page fragment anchors (#section)
+        if (str_starts_with($cleaned, '#')) {
+            return $cleaned;
+        }
+
+        // Reject protocol-relative URLs (//evil.example)
+        if (str_starts_with($cleaned, '//')) {
+            return $fallback;
+        }
+
+        // Root-relative internal paths (/about, /sr/contact)
+        if (str_starts_with($cleaned, '/')) {
+            return $cleaned;
+        }
+
+        // Probe scheme with all whitespace stripped to defeat obfuscated schemes
+        $schemeProbe = preg_replace('/\s+/', '', $cleaned);
+        if (is_string($schemeProbe) && preg_match('/^([a-z][a-z0-9+.\-]*):/i', $schemeProbe, $matches)) {
+            $scheme = strtolower($matches[1]);
+            $allowed = ['http', 'https'];
+            if ($allowMailtoTel) {
+                $allowed[] = 'mailto';
+                $allowed[] = 'tel';
+            }
+
+            return in_array($scheme, $allowed, true) ? $cleaned : $fallback;
+        }
+
+        // Reject any colon before the first path/query/fragment delimiter
+        $beforeDelimiter = strcspn($cleaned, '/?#');
+        if (str_contains(substr($cleaned, 0, $beforeDelimiter), ':')) {
+            return $fallback;
+        }
+
+        return $cleaned;
+    }
+}

@@ -117,6 +117,7 @@ class FormSubmissionsTable
                     ->label(fn (FormSubmission $record) => $record->is_read ? __('forms.mark_as_unread') : __('forms.mark_as_read'))
                     ->icon(fn (FormSubmission $record) => $record->is_read ? 'heroicon-o-envelope' : 'heroicon-o-check-circle')
                     ->color(fn (FormSubmission $record) => $record->is_read ? 'warning' : 'success')
+                    ->authorize('update')
                     ->action(fn (FormSubmission $record) => $record->update(['is_read' => ! $record->is_read])),
 
                 DeleteAction::make(),
@@ -126,6 +127,7 @@ class FormSubmissionsTable
                     BulkAction::make('mark_as_read')
                         ->label(__('forms.mark_as_read'))
                         ->icon('heroicon-o-check-circle')
+                        ->authorizeIndividualRecords('update')
                         ->action(fn (Collection $records) => $records->each->update(['is_read' => true])),
 
                     DeleteBulkAction::make(),

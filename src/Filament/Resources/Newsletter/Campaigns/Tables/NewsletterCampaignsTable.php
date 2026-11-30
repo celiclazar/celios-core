@@ -100,6 +100,7 @@ class NewsletterCampaignsTable
                     ->label('Test Send')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('gray')
+                    ->authorize('update')
                     ->form([
                         TextInput::make('test_email')
                             ->label('Recipient Email')
@@ -151,6 +152,7 @@ class NewsletterCampaignsTable
                     ->label('Send Now')
                     ->icon('heroicon-o-arrow-up-right')
                     ->color('success')
+                    ->authorize('update')
                     ->visible(fn (NewsletterCampaign $record): bool => in_array($record->status, ['draft', 'scheduled']))
                     ->requiresConfirmation()
                     ->modalHeading('Send Newsletter Campaign')

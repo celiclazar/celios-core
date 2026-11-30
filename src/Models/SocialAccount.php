@@ -10,6 +10,12 @@ class SocialAccount extends Model
 {
     use HasFactory;
 
+    protected $hidden = [
+        'token',
+        'refresh_token',
+        'raw_data',
+    ];
+
     protected $fillable = [
         'user_id',
         'provider',

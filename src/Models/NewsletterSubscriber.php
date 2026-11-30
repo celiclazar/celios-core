@@ -8,6 +8,12 @@ use Illuminate\Support\Str;
 
 class NewsletterSubscriber extends Model
 {
+    protected $hidden = [
+        'verification_token',
+        'unsubscribe_token',
+        'ip_address',
+    ];
+
     protected $fillable = [
         'email',
         'first_name',
@@ -33,7 +39,7 @@ class NewsletterSubscriber extends Model
             if (empty($subscriber->unsubscribe_token)) {
                 $subscriber->unsubscribe_token = Str::random(40);
             }
-            if (empty($subscriber->verification_token)) {
+            if (($subscriber->status ?? 'pending') === 'pending' && empty($subscriber->verification_token)) {
                 $subscriber->verification_token = Str::random(40);
             }
         });
@@ -65,10 +71,15 @@ class NewsletterSubscriber extends Model
 
     public function markVerified(): bool
     {
+        if ($this->status !== 'pending') {
+            return false;
+        }
+
         return $this->update([
             'status' => 'active',
             'verified_at' => now(),
             'verification_token' => null,
+            'unsubscribed_at' => null,
         ]);
     }
 
@@ -77,6 +88,7 @@ class NewsletterSubscriber extends Model
         return $this->update([
             'status' => 'unsubscribed',
             'unsubscribed_at' => now(),
+            'verification_token' => null,
         ]);
     }
 

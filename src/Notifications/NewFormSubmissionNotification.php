@@ -41,8 +41,13 @@ class NewFormSubmissionNotification extends Notification implements ShouldQueue
         $data = $this->submission->data ?? [];
         $fields = $form ? ($form->fields ?? []) : [];
 
-        if (! empty($data['email']) && filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
-            $mail->replyTo($data['email'], $data['name'] ?? null);
+        $replyToEmail = isset($data['email']) && is_string($data['email']) ? trim($data['email']) : null;
+        $replyToName = isset($data['name']) && is_string($data['name'])
+            ? trim((string) preg_replace('/[\r\n]+/', ' ', $data['name']))
+            : null;
+
+        if ($replyToEmail && filter_var($replyToEmail, FILTER_VALIDATE_EMAIL)) {
+            $mail->replyTo($replyToEmail, filled($replyToName) ? $replyToName : null);
         }
 
         foreach ($data as $key => $val) {
@@ -55,10 +60,13 @@ class NewFormSubmissionNotification extends Notification implements ShouldQueue
             }
 
             if (is_array($val)) {
-                $val = implode(', ', $val);
+                $val = implode(', ', array_map('strval', $val));
             }
 
-            $mail->line("**{$label}**: ".($val ?: '-'));
+            $safeLabel = $this->escapeMarkdown((string) $label);
+            $safeVal = filled($val) ? $this->escapeMarkdown((string) $val) : '-';
+
+            $mail->line("**{$safeLabel}**: {$safeVal}");
         }
 
         if (! empty($this->submission->files)) {
@@ -98,5 +106,14 @@ class NewFormSubmissionNotification extends Notification implements ShouldQueue
                     ->url($viewUrl),
             ])
             ->getDatabaseMessage();
+    }
+
+    protected function escapeMarkdown(string $value): string
+    {
+        return str_replace(
+            ['\\', '`', '*', '_', '{', '}', '[', ']', '(', ')', '#', '<', '>', '|', '~'],
+            ['\\\\', '\`', '\*', '\_', '\{', '\}', '\[', '\]', '\(', '\)', '\#', '&lt;', '&gt;', '\|', '\~'],
+            $value
+        );
     }
 }

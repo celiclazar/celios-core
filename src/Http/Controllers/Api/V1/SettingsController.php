@@ -9,9 +9,35 @@ use Celios\Core\Support\SecretValue;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class SettingsController extends Controller
 {
+    /**
+     * Keys manageable by users with View:ThemeSettingsPage permission.
+     *
+     * @var array<int, string>
+     */
+    protected const THEME_SETTING_KEYS = [
+        'frontend_theme',
+        'admin_theme',
+        'active_theme',
+        'theme_menu_locations',
+    ];
+
+    /**
+     * Keys that inject raw executable scripts or toggle system modules/plans (strictly Super Admin).
+     *
+     * @var array<int, string>
+     */
+    protected const SUPER_ADMIN_ONLY_KEYS = [
+        'active_modules',
+        'current_pricing_plan',
+        'cookie_analytics_scripts',
+        'cookie_marketing_scripts',
+        'cookie_functional_scripts',
+    ];
+
     /**
      * Explicit allowlist of non-sensitive setting keys safe for unauthenticated clients.
      *
@@ -116,42 +142,69 @@ class SettingsController extends Controller
     public function update(Request $request): JsonResponse
     {
         $user = $request->user();
-        $canManageSettings = $user
-            && (
-                $user->hasAnyRole(['super_admin', 'super-admin', 'admin'])
-                || $user->can('Manage:Settings')
-                || $user->can('View:ThemeSettingsPage')
-            );
+        $isSuperAdmin = $user && $user->hasAnyRole(['super_admin', 'super-admin']);
+        $isAdmin = $isSuperAdmin || ($user && ($user->hasRole('admin') || $user->can('Manage:Settings')));
+        $canManageTheme = $isAdmin || ($user && $user->can('View:ThemeSettingsPage'));
+        $canManageNewsletter = $isAdmin || ($user && $user->can('View:NewsletterSettingsPage'));
+        $canManageCookies = $isAdmin || ($user && $user->can('View:CookieSettingsPage'));
 
-        abort_unless($canManageSettings, 403, 'Unauthorized to update system settings.');
+        abort_unless($canManageTheme || $canManageNewsletter || $canManageCookies, 403, 'Unauthorized to update system settings.');
 
         $validated = $request->validate([
             'settings' => ['required', 'array'],
         ]);
 
+        // Normalize and authorize EVERY requested key upfront before persisting anything
+        $prepared = [];
         foreach ($validated['settings'] as $key => $value) {
-            $settingKey = (string) $key;
-
-            // Only super admins may toggle active modules or pricing plans via API
-            if (in_array($settingKey, ['active_modules', 'current_pricing_plan'], true)
-                && ! $user->hasAnyRole(['super_admin', 'super-admin'])) {
-                abort(403, 'Only super administrators can modify system modules or plans.');
+            $settingKey = strtolower(trim((string) $key));
+            if ($settingKey === '' || ! preg_match('/^[a-z0-9_.-]+$/', $settingKey)) {
+                abort(422, 'Invalid setting key.');
             }
 
-            $storedValue = is_array($value) ? json_encode($value) : (string) ($value ?? '');
+            if (in_array($settingKey, self::SUPER_ADMIN_ONLY_KEYS, true) && ! $isSuperAdmin) {
+                abort(403, 'Only super administrators can modify system modules, plans, or raw head scripts.');
+            }
 
-            if (! is_array($value) && $this->isSecretKey($settingKey)) {
+            if (! $isAdmin) {
+                $allowedForScopedUser = (in_array($settingKey, self::THEME_SETTING_KEYS, true) && $canManageTheme)
+                    || (str_starts_with($settingKey, 'newsletter_') && $canManageNewsletter)
+                    || (str_starts_with($settingKey, 'cookie_') && $canManageCookies);
+
+                if (! $allowedForScopedUser) {
+                    abort(403, "Unauthorized to modify setting [{$settingKey}].");
+                }
+            }
+
+            $isSecret = $this->isSecretKey($settingKey);
+            if ($isSecret && is_array($value)) {
+                abort(422, "Secret setting [{$settingKey}] must be a scalar value.");
+            }
+
+            $storedValue = is_array($value) ? (string) json_encode($value) : (string) ($value ?? '');
+            if ($isSecret && $storedValue !== '') {
                 $storedValue = (string) SecretValue::encrypt($storedValue);
             }
 
-            Setting::updateOrCreate(
-                ['key' => $settingKey],
-                ['value' => $storedValue, 'type' => is_array($value) ? 'json' : 'text']
-            );
-            Cache::forget("setting.{$settingKey}");
+            $prepared[$settingKey] = [
+                'value' => $storedValue,
+                'type' => is_array($value) ? 'json' : 'text',
+            ];
         }
 
-        Cache::forget('cms_active_modules');
+        DB::transaction(function () use ($prepared): void {
+            foreach ($prepared as $settingKey => $payload) {
+                Setting::updateOrCreate(
+                    ['key' => $settingKey],
+                    $payload
+                );
+                Cache::forget("setting.{$settingKey}");
+            }
+        });
+
+        if (isset($prepared['active_modules']) || isset($prepared['current_pricing_plan'])) {
+            Cache::forget('cms_active_modules');
+        }
 
         return response()->json([
             'message' => 'Settings updated successfully.',

@@ -5,7 +5,7 @@
         ? ($rawLabel[$locale] ?? $rawLabel[config('locales.default', 'sr')] ?? $rawLabel['en'] ?? '')
         : (string) $rawLabel;
 
-    $url = $data['url'] ?? '#';
+    $url = safe_url($data['url'] ?? '#');
     $variant = $data['variant'] ?? 'primary';
     $size = $data['size'] ?? 'md';
     $align = $data['align'] ?? 'left';

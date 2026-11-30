@@ -144,6 +144,8 @@ class CookieSettingsPage extends Page
                             ->placeholder("<script>\n  // Google Analytics / GA4 / Plausible snippet\n  console.log('Analytics loaded');\n</script>")
                             ->rows(5)
                             ->helperText(__('cookies.analytics_head_scripts_help'))
+                            ->disabled(fn (): bool => ! $this->canEditRawScripts())
+                            ->dehydrated(fn (): bool => $this->canEditRawScripts())
                             ->visible(fn ($get) => (bool) $get('cookie_cat_analytics_enabled')),
 
                         // Marketing
@@ -158,6 +160,8 @@ class CookieSettingsPage extends Page
                             ->placeholder("<script>\n  // Meta Pixel / Google Ads snippet\n  console.log('Marketing loaded');\n</script>")
                             ->rows(5)
                             ->helperText(__('cookies.marketing_head_scripts_help'))
+                            ->disabled(fn (): bool => ! $this->canEditRawScripts())
+                            ->dehydrated(fn (): bool => $this->canEditRawScripts())
                             ->visible(fn ($get) => (bool) $get('cookie_cat_marketing_enabled')),
 
                         // Functional
@@ -172,17 +176,39 @@ class CookieSettingsPage extends Page
                             ->placeholder("<script>\n  // Functional widgets / chat snippets\n</script>")
                             ->rows(4)
                             ->helperText(__('cookies.functional_scripts_help'))
+                            ->disabled(fn (): bool => ! $this->canEditRawScripts())
+                            ->dehydrated(fn (): bool => $this->canEditRawScripts())
                             ->visible(fn ($get) => (bool) $get('cookie_cat_functional_enabled')),
                     ]),
             ]);
     }
 
+    protected function canEditRawScripts(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null
+            && method_exists($user, 'hasAnyRole')
+            && $user->hasAnyRole(['super_admin', 'super-admin']);
+    }
+
     public function save(): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $formData = $this->form->getState();
+        $rawScriptKeys = ['cookie_analytics_scripts', 'cookie_marketing_scripts', 'cookie_functional_scripts'];
 
         foreach ($formData as $key => $value) {
+            if (in_array($key, $rawScriptKeys, true) && ! $this->canEditRawScripts()) {
+                continue;
+            }
+
             $val = is_bool($value) ? ($value ? '1' : '0') : (string) ($value ?? '');
+            if ($key === 'cookie_privacy_url' && $val !== '') {
+                $val = safe_url($val, allowMailtoTel: false);
+            }
+
             Setting::updateOrCreate(
                 ['key' => $key],
                 ['value' => $val, 'type' => 'text']

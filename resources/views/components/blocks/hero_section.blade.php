@@ -24,13 +24,13 @@
     $badgeBuild = $get('badge_build', $get('build', ''));
 
     $primaryText = $get('button_primary_text', $get('button_text', ''));
-    $primaryUrl = $data['button_primary_url'] ?? $data['button_url'] ?? '';
+    $primaryUrl = safe_url($data['button_primary_url'] ?? $data['button_url'] ?? '', fallback: '#test-mode-banner');
 
     $secondaryText = $get('button_secondary_text', '');
-    $secondaryUrl = $data['button_secondary_url'] ?? '';
+    $secondaryUrl = safe_url($data['button_secondary_url'] ?? '');
 
     $tertiaryText = $get('button_tertiary_text', '');
-    $tertiaryUrl = $data['button_tertiary_url'] ?? '';
+    $tertiaryUrl = safe_url($data['button_tertiary_url'] ?? '');
 
     $metrics = $data['metrics'] ?? $data['stats'] ?? [];
 

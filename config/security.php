@@ -43,6 +43,7 @@ return [
             'port' => (int) env('CLAMAV_PORT', 3310),
             'timeout' => (int) env('CLAMAV_TIMEOUT', 10),
             'binary_path' => env('CLAMSCAN_PATH', '/usr/bin/clamscan'),
+            'allow_cli_fallback' => (bool) env('CLAMAV_ALLOW_CLI_FALLBACK', false),
         ],
         // If true, scanning failures due to connection errors will fail closed (block upload)
         'fail_closed' => (bool) env('SECURITY_SCANNER_FAIL_CLOSED', false),
@@ -65,6 +66,11 @@ return [
         'style_sources' => [
             'https://fonts.googleapis.com',
             'https://cdn.jsdelivr.net',
+        ],
+        'frame_sources' => [
+            'https://challenges.cloudflare.com',
+            'https://www.google.com',
+            'https://recaptcha.google.com',
         ],
     ],
 

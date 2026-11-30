@@ -5,6 +5,7 @@ namespace Celios\Core\Services\Security;
 use Celios\Core\Exceptions\MalwareDetectedException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\Process\Process;
 
 class ClamAvFileScanner implements FileScannerInterface
 {
@@ -14,9 +15,14 @@ class ClamAvFileScanner implements FileScannerInterface
     public function scan(UploadedFile|string $file): bool
     {
         $filePath = $file instanceof UploadedFile ? $file->getRealPath() : $file;
+        $failClosed = (bool) config('security.scanner.fail_closed', false);
 
-        if (! file_exists($filePath) || ! is_readable($filePath)) {
+        if (! is_string($filePath) || $filePath === '' || ! is_file($filePath) || ! is_readable($filePath)) {
             Log::warning('[SECURITY_SCANNER] File does not exist or is unreadable for scanning', ['path' => $filePath]);
+
+            if ($failClosed) {
+                throw new \RuntimeException('File is missing or unreadable for security scanning and fail_closed policy is active.');
+            }
 
             return true;
         }
@@ -27,14 +33,13 @@ class ClamAvFileScanner implements FileScannerInterface
             return $daemonResult;
         }
 
-        // 2. Try scanning via clamscan CLI binary
+        // 2. Try scanning via clamscan CLI binary (opt-in only to prevent OOM under concurrency)
         $binaryResult = $this->scanViaBinary($filePath);
         if ($binaryResult !== null) {
             return $binaryResult;
         }
 
         // 3. Fallback when ClamAV is unavailable
-        $failClosed = (bool) config('security.scanner.fail_closed', false);
         if ($failClosed) {
             throw new \RuntimeException('Security antivirus scanner is unavailable and fail_closed policy is active.');
         }
@@ -121,20 +126,35 @@ class ClamAvFileScanner implements FileScannerInterface
     }
 
     /**
-     * Execute clamscan CLI binary.
+     * Execute clamscan CLI binary (disabled by default; opt-in via CLAMAV_ALLOW_CLI_FALLBACK=true).
      */
     protected function scanViaBinary(string $filePath): ?bool
     {
-        $binary = config('security.scanner.clamav.binary_path', '/usr/bin/clamscan');
-
-        if (! file_exists($binary) || ! is_executable($binary)) {
+        if (! (bool) config('security.scanner.clamav.allow_cli_fallback', false)) {
             return null;
         }
 
-        $command = escapeshellcmd($binary).' --no-summary '.escapeshellarg($filePath);
-        $output = [];
-        $returnCode = 0;
-        exec($command, $output, $returnCode);
+        $binary = (string) config('security.scanner.clamav.binary_path', '/usr/bin/clamscan');
+
+        if ($binary === '' || ! is_file($binary) || ! is_executable($binary)) {
+            return null;
+        }
+
+        $process = new Process([$binary, '--no-summary', '--', $filePath]);
+        $process->setTimeout(max(10, (int) config('security.scanner.clamav.timeout', 10) * 3));
+
+        try {
+            $process->run();
+        } catch (\Throwable $e) {
+            Log::warning('[SECURITY_SCANNER] clamscan CLI execution failed', [
+                'file' => basename($filePath),
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+
+        $returnCode = $process->getExitCode();
 
         // 0 = Clean, 1 = Infected, 2 = Error
         if ($returnCode === 0) {
@@ -142,7 +162,7 @@ class ClamAvFileScanner implements FileScannerInterface
         }
 
         if ($returnCode === 1) {
-            $rawOutput = implode(' ', $output);
+            $rawOutput = trim($process->getOutput().' '.$process->getErrorOutput());
             Log::alert('[SECURITY_AUDIT] Malware detected by clamscan CLI', [
                 'file' => basename($filePath),
                 'output' => $rawOutput,

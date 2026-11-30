@@ -195,7 +195,10 @@ class FormSubmissionService
         try {
             $recipientUserIds = $form->recipient_user_ids ?? [];
             if (is_array($recipientUserIds) && ! empty($recipientUserIds)) {
-                $users = User::whereIn('id', $recipientUserIds)->get();
+                $users = User::query()
+                    ->whereIn('id', $recipientUserIds)
+                    ->where('status', 'active')
+                    ->get();
                 foreach ($users as $u) {
                     if ($u->email) {
                         Notification::route('mail', trim($u->email))->notify($adminNotification);
@@ -241,7 +244,7 @@ class FormSubmissionService
             report($e);
         }
 
-        // C. Auto-responder confirmation email to submitter
+        // C. Auto-responder confirmation email to submitter (explicit email-typed field only)
         if ($form->send_confirmation_email) {
             try {
                 $submitterEmail = null;
@@ -249,15 +252,6 @@ class FormSubmissionService
                     if (($f['type'] ?? '') === 'email' && ! empty($data[$f['key']])) {
                         $submitterEmail = $data[$f['key']];
                         break;
-                    }
-                }
-
-                if (! $submitterEmail) {
-                    foreach ($data as $val) {
-                        if (is_string($val) && filter_var($val, FILTER_VALIDATE_EMAIL)) {
-                            $submitterEmail = $val;
-                            break;
-                        }
                     }
                 }
 

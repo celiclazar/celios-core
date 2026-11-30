@@ -60,7 +60,8 @@ class NewsletterSettingsPage extends Page
             'newsletter_smtp_host' => setting('newsletter_smtp_host', '127.0.0.1'),
             'newsletter_smtp_port' => setting('newsletter_smtp_port', 587),
             'newsletter_smtp_username' => setting('newsletter_smtp_username', ''),
-            'newsletter_smtp_password' => SecretValue::decrypt((string) setting('newsletter_smtp_password', '')) ?? '',
+            // Never hydrate decrypted SMTP secret into public Livewire state; leave blank to keep existing secret
+            'newsletter_smtp_password' => '',
             'newsletter_smtp_encryption' => setting('newsletter_smtp_encryption', 'tls'),
             'newsletter_rate_limit' => (int) setting('newsletter_rate_limit', 0),
             'newsletter_from_email' => setting('newsletter_from_email', config('mail.from.address', '')),
@@ -113,7 +114,7 @@ class NewsletterSettingsPage extends Page
                                 TextInput::make('newsletter_smtp_password')
                                     ->label(__('newsletter.settings_smtp_password'))
                                     ->password()
-                                    ->revealable()
+                                    ->placeholder(fn (): string => filled(setting('newsletter_smtp_password')) ? '•••••••• (leave blank to keep current)' : '')
                                     ->columnSpan(1),
 
                                 Select::make('newsletter_smtp_encryption')
@@ -208,7 +209,10 @@ class NewsletterSettingsPage extends Page
         foreach ($formData as $key => $value) {
             $val = is_bool($value) ? ($value ? '1' : '0') : (string) ($value ?? '');
 
-            if ($key === 'newsletter_smtp_password' && $val !== '') {
+            if ($key === 'newsletter_smtp_password') {
+                if ($val === '') {
+                    continue;
+                }
                 $val = (string) SecretValue::encrypt($val);
             }
 

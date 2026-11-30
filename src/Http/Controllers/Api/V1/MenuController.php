@@ -5,8 +5,12 @@ namespace Celios\Core\Http\Controllers\Api\V1;
 use Celios\Core\Http\Controllers\Controller;
 use Celios\Core\Http\Resources\V1\MenuItemResource;
 use Celios\Core\Http\Resources\V1\MenuResource;
+use Celios\Core\Models\Category;
+use Celios\Core\Models\DocumentCategory;
 use Celios\Core\Models\Menu;
 use Celios\Core\Models\MenuItem;
+use Celios\Core\Models\Page;
+use Celios\Core\Models\Post;
 use Celios\Core\Services\MenuResolverService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,6 +19,18 @@ use Illuminate\Validation\Rule;
 
 class MenuController extends Controller
 {
+    /**
+     * Allowed Eloquent model classes for polymorphic menu item links.
+     *
+     * @var array<int, class-string>
+     */
+    protected const ALLOWED_LINKABLE_TYPES = [
+        Page::class,
+        Post::class,
+        Category::class,
+        DocumentCategory::class,
+    ];
+
     public function __construct(
         protected MenuResolverService $menuResolver
     ) {}
@@ -133,12 +149,24 @@ class MenuController extends Controller
         $this->authorize('update', $menu);
 
         $validated = $request->validate([
-            'parent_id' => ['nullable', 'integer', 'exists:menu_items,id'],
+            'parent_id' => ['nullable', 'integer', Rule::exists('menu_items', 'id')->where('menu_id', $menu->id)],
             'order' => ['integer'],
             'title' => ['required', 'array'],
             'custom_url' => ['nullable', 'array'],
-            'linkable_type' => ['nullable', 'string'],
-            'linkable_id' => ['nullable', 'integer'],
+            'linkable_type' => ['nullable', 'string', Rule::in(self::ALLOWED_LINKABLE_TYPES)],
+            'linkable_id' => [
+                'nullable',
+                'integer',
+                'required_with:linkable_type',
+                function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                    $type = $request->input('linkable_type');
+                    if (is_string($type) && in_array($type, self::ALLOWED_LINKABLE_TYPES, true) && $value !== null) {
+                        if (! $type::query()->whereKey((int) $value)->exists()) {
+                            $fail('The selected linkable item does not exist.');
+                        }
+                    }
+                },
+            ],
             'target' => ['nullable', 'string', 'in:_self,_blank'],
             'is_visible' => ['boolean'],
         ]);
@@ -157,12 +185,28 @@ class MenuController extends Controller
         abort_unless($item->menu_id === $menu->id, 404);
 
         $validated = $request->validate([
-            'parent_id' => ['nullable', 'integer', 'exists:menu_items,id'],
+            'parent_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('menu_items', 'id')->where('menu_id', $menu->id),
+                Rule::notIn([$item->id]),
+            ],
             'order' => ['integer'],
             'title' => ['sometimes', 'required', 'array'],
             'custom_url' => ['nullable', 'array'],
-            'linkable_type' => ['nullable', 'string'],
-            'linkable_id' => ['nullable', 'integer'],
+            'linkable_type' => ['nullable', 'string', Rule::in(self::ALLOWED_LINKABLE_TYPES)],
+            'linkable_id' => [
+                'nullable',
+                'integer',
+                function (string $attribute, mixed $value, \Closure $fail) use ($request, $item): void {
+                    $type = $request->has('linkable_type') ? $request->input('linkable_type') : $item->linkable_type;
+                    if (is_string($type) && in_array($type, self::ALLOWED_LINKABLE_TYPES, true) && $value !== null) {
+                        if (! $type::query()->whereKey((int) $value)->exists()) {
+                            $fail('The selected linkable item does not exist.');
+                        }
+                    }
+                },
+            ],
             'target' => ['nullable', 'string', 'in:_self,_blank'],
             'is_visible' => ['boolean'],
         ]);

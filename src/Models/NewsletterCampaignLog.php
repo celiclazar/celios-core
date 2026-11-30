@@ -8,6 +8,10 @@ use Illuminate\Support\Str;
 
 class NewsletterCampaignLog extends Model
 {
+    protected $hidden = [
+        'tracking_token',
+    ];
+
     protected $fillable = [
         'campaign_id',
         'subscriber_id',

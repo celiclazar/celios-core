@@ -36,11 +36,7 @@ class EditProfile extends BaseEditProfile
                             ->required()
                             ->unique(ignoreRecord: true)
                             ->maxLength(255),
-                        TextInput::make('email')
-                            ->email()
-                            ->required()
-                            ->unique(ignoreRecord: true)
-                            ->maxLength(255),
+                        $this->getEmailFormComponent(),
                         TextInput::make('phone')
                             ->tel()
                             ->maxLength(20),
@@ -50,7 +46,6 @@ class EditProfile extends BaseEditProfile
                             ->color('primary')
                             ->imageCropAspectRatio('1:1')
                             ->directory('avatars')
-                            ->preserveFilenames()
                             ->columnSpanFull(),
                     ]),
 
@@ -58,6 +53,7 @@ class EditProfile extends BaseEditProfile
                     ->description('Ensure your account is using a long, random password.')
                     ->aside()
                     ->components([
+                        $this->getCurrentPasswordFormComponent(),
                         $this->getPasswordFormComponent(),
                         $this->getPasswordConfirmationFormComponent(),
                     ]),

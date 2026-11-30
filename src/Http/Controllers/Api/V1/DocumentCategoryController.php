@@ -51,7 +51,7 @@ class DocumentCategoryController extends Controller
         $user = $request->user('sanctum');
 
         if ($category->is_internal) {
-            if (! $user || ! ($user->can('View:Document') || $user->hasAnyRole(['super_admin', 'super-admin', 'admin', 'panel_user']))) {
+            if (! $user || ! $user->isActive() || ! ($user->can('View:Document') || $user->hasAnyRole(['super_admin', 'super-admin', 'admin']))) {
                 return response()->json([
                     'message' => 'Unauthorized access to internal document category.',
                 ], 403);

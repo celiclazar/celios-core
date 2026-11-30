@@ -15,7 +15,7 @@
     $heading = $get('heading', 'Pokrenite Vaš Sledeći Projekat');
     $desc = $get('description', $get('text', ''));
     $btnText = $get('button_text', 'Saznaj Više');
-    $btnUrl = $data['button_url'] ?? $data['admin_url'] ?? '#';
+    $btnUrl = safe_url($data['button_url'] ?? $data['admin_url'] ?? '#');
     $note1 = $get('footer_note_1', '');
     $note2 = $get('footer_note_2', '');
 

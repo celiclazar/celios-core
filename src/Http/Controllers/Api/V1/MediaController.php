@@ -16,8 +16,10 @@ use Illuminate\Support\Str;
 
 class MediaController extends Controller
 {
-    protected const FORBIDDEN_EXTENSIONS = [
-        'php', 'phtml', 'phar', 'exe', 'bat', 'sh', 'svg', 'html', 'htm', 'js', 'mjs', 'cmd', 'cgi', 'pl', 'py',
+    protected const ALLOWED_EXTENSIONS = [
+        'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif',
+        'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+        'mp4', 'webm', 'mp3', 'wav',
     ];
 
     /**
@@ -55,12 +57,12 @@ class MediaController extends Controller
                 'required',
                 'file',
                 'max:20480',
-                'mimes:jpg,jpeg,png,gif,webp,avif,pdf,doc,docx,xls,xlsx,ppt,pptx,mp4,webm,mp3,wav',
+                'mimes:'.implode(',', self::ALLOWED_EXTENSIONS),
                 function (string $attribute, mixed $value, \Closure $fail): void {
                     if ($value instanceof UploadedFile) {
                         $ext = strtolower($value->getClientOriginalExtension());
-                        if (in_array($ext, self::FORBIDDEN_EXTENSIONS, true)) {
-                            $fail("Files with extension [{$ext}] are forbidden.");
+                        if ($ext === '' || ! in_array($ext, self::ALLOWED_EXTENSIONS, true)) {
+                            $fail("Files with extension [{$ext}] are not allowed.");
                         }
                     }
                 },
@@ -71,6 +73,7 @@ class MediaController extends Controller
             'caption' => ['nullable', 'string'],
         ]);
 
+        /** @var UploadedFile $file */
         $file = $request->file('file');
 
         try {
@@ -79,11 +82,16 @@ class MediaController extends Controller
             return response()->json([
                 'message' => 'The uploaded file failed security scanning.',
             ], 422);
+        } catch (\RuntimeException) {
+            return response()->json([
+                'message' => 'Security scanning service is currently unavailable.',
+            ], 503);
         }
 
         $disk = config('curator.disk', 'public');
         $directory = config('curator.directory', 'media');
-        $ext = strtolower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'bin');
+        $guessedExt = strtolower((string) ($file->extension() ?: $file->getClientOriginalExtension()));
+        $ext = in_array($guessedExt, self::ALLOWED_EXTENSIONS, true) ? $guessedExt : 'bin';
         $storedName = Str::uuid().'.'.$ext;
 
         $path = $file->storeAs($directory, $storedName, $disk);

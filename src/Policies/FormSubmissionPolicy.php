@@ -21,6 +21,13 @@ class FormSubmissionPolicy
         return null;
     }
 
+    protected function canAccessForm(AuthUser $authUser, FormSubmission $formSubmission): bool
+    {
+        $form = $formSubmission->form;
+
+        return $form === null ? true : $form->canUserViewSubmissions($authUser);
+    }
+
     public function viewAny(AuthUser $authUser): bool
     {
         return $authUser->can('ViewAny:FormSubmission');
@@ -32,12 +39,7 @@ class FormSubmissionPolicy
             return false;
         }
 
-        // Check if the user is authorized for this specific form
-        if ($formSubmission->relationLoaded('form') || $formSubmission->form) {
-            return $formSubmission->form->canUserViewSubmissions($authUser);
-        }
-
-        return true;
+        return $this->canAccessForm($authUser, $formSubmission);
     }
 
     public function create(AuthUser $authUser): bool
@@ -47,7 +49,11 @@ class FormSubmissionPolicy
 
     public function update(AuthUser $authUser, FormSubmission $formSubmission): bool
     {
-        return $authUser->can('Update:FormSubmission');
+        if (! $authUser->can('Update:FormSubmission')) {
+            return false;
+        }
+
+        return $this->canAccessForm($authUser, $formSubmission);
     }
 
     public function delete(AuthUser $authUser, FormSubmission $formSubmission): bool
@@ -56,11 +62,7 @@ class FormSubmissionPolicy
             return false;
         }
 
-        if ($formSubmission->relationLoaded('form') || $formSubmission->form) {
-            return $formSubmission->form->canUserViewSubmissions($authUser);
-        }
-
-        return true;
+        return $this->canAccessForm($authUser, $formSubmission);
     }
 
     public function deleteAny(AuthUser $authUser): bool
@@ -70,12 +72,20 @@ class FormSubmissionPolicy
 
     public function restore(AuthUser $authUser, FormSubmission $formSubmission): bool
     {
-        return $authUser->can('Restore:FormSubmission');
+        if (! $authUser->can('Restore:FormSubmission')) {
+            return false;
+        }
+
+        return $this->canAccessForm($authUser, $formSubmission);
     }
 
     public function forceDelete(AuthUser $authUser, FormSubmission $formSubmission): bool
     {
-        return $authUser->can('ForceDelete:FormSubmission');
+        if (! $authUser->can('ForceDelete:FormSubmission')) {
+            return false;
+        }
+
+        return $this->canAccessForm($authUser, $formSubmission);
     }
 
     public function forceDeleteAny(AuthUser $authUser): bool
@@ -90,7 +100,11 @@ class FormSubmissionPolicy
 
     public function replicate(AuthUser $authUser, FormSubmission $formSubmission): bool
     {
-        return $authUser->can('Replicate:FormSubmission');
+        if (! $authUser->can('Replicate:FormSubmission')) {
+            return false;
+        }
+
+        return $this->canAccessForm($authUser, $formSubmission);
     }
 
     public function reorder(AuthUser $authUser): bool

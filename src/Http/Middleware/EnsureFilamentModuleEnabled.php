@@ -31,14 +31,9 @@ class EnsureFilamentModuleEnabled
             return $next($request);
         }
 
-        $controller = $route->getController();
-        $controllerClass = null;
+        $controllerClass = $route->getControllerClass();
 
-        if (is_object($controller)) {
-            $controllerClass = get_class($controller);
-        } elseif (is_string($controller)) {
-            $controllerClass = $controller;
-        } else {
+        if (! $controllerClass) {
             $action = $route->getAction('controller');
             if (is_string($action)) {
                 $controllerClass = explode('@', $action)[0];
@@ -61,10 +56,10 @@ class EnsureFilamentModuleEnabled
             if (defined("{$targetClass}::MODULE_KEY")) {
                 $moduleKey = constant("{$targetClass}::MODULE_KEY");
                 if (! ModuleManager::isEnabled($moduleKey)) {
-                    abort(404, "Module [{$moduleKey}] is currently disabled.");
+                    abort(404, 'Not found.');
                 }
             } elseif (! CeliosShield::isEntityEnabled($targetClass)) {
-                abort(404, "Module for [{$targetClass}] is currently disabled.");
+                abort(404, 'Not found.');
             }
         }
 

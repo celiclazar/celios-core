@@ -8,7 +8,7 @@
         $expiryDays = (int) setting('cookie_consent_expiry_days', 365);
         $locale = app()->getLocale();
         $defaultPrivacyUrl = url('/' . $locale . ($locale === 'sr' ? '/politika-privatnosti' : ($locale === 'it' ? '/informativa-privacy' : '/privacy-policy')));
-        $privacyUrl = setting('cookie_privacy_url') ?: $defaultPrivacyUrl;
+        $privacyUrl = safe_url(setting('cookie_privacy_url') ?: $defaultPrivacyUrl, allowMailtoTel: false, fallback: $defaultPrivacyUrl);
         
         $bannerTitle = setting('cookie_banner_title') ?: __('cookies.banner_title_default');
         $bannerDescription = setting('cookie_banner_description') ?: __('cookies.banner_description_default');

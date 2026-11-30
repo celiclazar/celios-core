@@ -30,24 +30,23 @@ class CaptchaService
 
     /**
      * Check if captcha verification is required/configured.
+     * Any explicitly configured driver other than 'none' (and non-auto) is treated as enabled
+     * so misconfiguration fails closed during verify() instead of silently bypassing captcha.
      */
     public function isEnabled(): bool
     {
-        $driver = $this->getDriver();
+        $configured = strtolower(trim((string) config('security.captcha.driver', 'auto')));
 
-        if ($driver === 'none') {
+        if ($configured === '' || $configured === 'none') {
             return false;
         }
 
-        if ($driver === 'turnstile') {
-            return ! empty(config('security.captcha.turnstile.secret_key'));
+        if ($configured === 'auto') {
+            return ! empty(config('security.captcha.turnstile.secret_key'))
+                || ! empty(config('security.captcha.recaptcha.secret_key'));
         }
 
-        if ($driver === 'recaptcha') {
-            return ! empty(config('security.captcha.recaptcha.secret_key'));
-        }
-
-        return false;
+        return true;
     }
 
     /**
@@ -73,21 +72,40 @@ class CaptchaService
             return true;
         }
 
-        if (empty($token)) {
-            Log::warning('[SECURITY_AUDIT] Captcha verification failed: empty token received', [
-                'ip' => $ip ?? request()->ip(),
-                'driver' => $this->getDriver(),
+        $driver = strtolower(trim($this->getDriver()));
+
+        if ($driver === 'turnstile' && empty(config('security.captcha.turnstile.secret_key'))) {
+            Log::critical('[SECURITY_AUDIT] Captcha driver [turnstile] is enabled but secret_key is missing. Failing closed.');
+
+            return false;
+        }
+
+        if ($driver === 'recaptcha' && empty(config('security.captcha.recaptcha.secret_key'))) {
+            Log::critical('[SECURITY_AUDIT] Captcha driver [recaptcha] is enabled but secret_key is missing. Failing closed.');
+
+            return false;
+        }
+
+        if (! in_array($driver, ['turnstile', 'recaptcha'], true)) {
+            Log::critical('[SECURITY_AUDIT] Unsupported captcha driver configured. Failing closed.', [
+                'driver' => $driver,
             ]);
 
             return false;
         }
 
-        $driver = $this->getDriver();
+        if (empty($token)) {
+            Log::warning('[SECURITY_AUDIT] Captcha verification failed: empty token received', [
+                'ip' => $ip ?? request()->ip(),
+                'driver' => $driver,
+            ]);
+
+            return false;
+        }
 
         return match ($driver) {
             'turnstile' => $this->verifyTurnstile($token, $ip),
             'recaptcha' => $this->verifyRecaptcha($token, $ip),
-            default => true,
         };
     }
 
@@ -117,6 +135,11 @@ class CaptchaService
 
                 return $success;
             }
+
+            Log::error('[SECURITY_AUDIT] Cloudflare Turnstile returned non-2xx response', [
+                'status' => $response->status(),
+                'ip' => $ip ?? request()->ip(),
+            ]);
         } catch (\Throwable $e) {
             Log::error('[SECURITY_AUDIT] Cloudflare Turnstile API exception', [
                 'message' => $e->getMessage(),
@@ -170,6 +193,11 @@ class CaptchaService
 
                 return true;
             }
+
+            Log::error('[SECURITY_AUDIT] Google reCAPTCHA returned non-2xx response', [
+                'status' => $response->status(),
+                'ip' => $ip ?? request()->ip(),
+            ]);
         } catch (\Throwable $e) {
             Log::error('[SECURITY_AUDIT] Google reCAPTCHA API exception', [
                 'message' => $e->getMessage(),

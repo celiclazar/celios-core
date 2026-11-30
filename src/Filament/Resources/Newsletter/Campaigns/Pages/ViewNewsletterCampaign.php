@@ -26,6 +26,7 @@ class ViewNewsletterCampaign extends ViewRecord
                 ->label('Send Now')
                 ->icon('heroicon-o-paper-airplane')
                 ->color('success')
+                ->authorize('update')
                 ->visible(fn (NewsletterCampaign $record): bool => in_array($record->status, ['draft', 'scheduled']))
                 ->requiresConfirmation()
                 ->modalHeading('Send Newsletter Campaign')
@@ -44,6 +45,7 @@ class ViewNewsletterCampaign extends ViewRecord
                 ->label('Test Send')
                 ->icon('heroicon-o-arrow-path')
                 ->color('gray')
+                ->authorize('update')
                 ->form([
                     TextInput::make('test_email')
                         ->label('Recipient Email')
