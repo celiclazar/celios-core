@@ -31,7 +31,7 @@ class ActivityResource extends Resource
         return __('sidebar.group_system');
     }
 
-    protected static ?string $recordTitleAttribute = 'Activity';
+    protected static ?string $recordTitleAttribute = 'description';
 
     public static function form(Schema $schema): Schema
     {

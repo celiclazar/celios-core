@@ -25,7 +25,7 @@ class SecurityEventSubscriber
     public function handleLockout(Lockout $event): void
     {
         Log::alert('[SECURITY_AUDIT] Account lockout triggered (excessive failed attempts)', [
-            'request' => $event->request->except(['password']),
+            'request' => $event->request->only(['email', 'username']),
             'ip' => $event->request->ip(),
             'user_agent' => substr((string) $event->request->userAgent(), 0, 255),
             'timestamp' => now()->toISOString(),

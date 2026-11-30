@@ -19,6 +19,20 @@
 
     $code = trim($__env->yieldContent('code', '404'));
     $isServerError = in_array($code, ['500', '502', '503', '504']);
+
+    $viteAssets = '';
+    try {
+        $viteAssets = (string) app(\Illuminate\Foundation\Vite::class)(['resources/css/app.css', 'resources/js/app.js']);
+    } catch (\Throwable) {
+        $viteAssets = '';
+    }
+
+    $isAuthenticated = false;
+    try {
+        $isAuthenticated = auth()->check();
+    } catch (\Throwable) {
+        $isAuthenticated = false;
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', $locale) }}" 
@@ -29,7 +43,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') - {{ $siteName }}</title>
 
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    {!! $viteAssets !!}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -109,7 +123,7 @@
                     <span>{{ __('errors.action_back') }}</span>
                 </button>
 
-                @if(auth()->check())
+                @if($isAuthenticated)
                     <a href="{{ url('/admin') }}" 
                        class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest transition">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>

@@ -31,15 +31,20 @@ class GenerateSitemapCommand extends Command
         $startTime = microtime(true);
         $this->info('Starting sitemap generation...');
 
-        if ($this->option('clean')) {
-            $generator->clearCache();
-            $this->comment('Sitemap cache cleared.');
+        try {
+            if ($this->option('clean')) {
+                $generator->clearCache();
+                $this->comment('Sitemap cache cleared.');
+            }
+
+            $customPath = $this->option('path');
+            $outputPath = $generator->writeToFile(is_string($customPath) && $customPath !== '' ? $customPath : null);
+            $stats = $generator->getStats();
+        } catch (\Throwable $e) {
+            $this->error('Failed to generate sitemap: '.$e->getMessage());
+
+            return self::FAILURE;
         }
-
-        $customPath = $this->option('path');
-        $outputPath = $generator->writeToFile($customPath);
-
-        $stats = $generator->getStats();
         $elapsed = round((microtime(true) - $startTime) * 1000, 2);
 
         $this->newLine();

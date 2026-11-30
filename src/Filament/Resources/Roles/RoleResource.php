@@ -54,7 +54,7 @@ class RoleResource extends BaseRoleResource
                                 TextInput::make('guard_name')
                                     ->label(__('filament-shield::filament-shield.field.guard_name'))
                                     ->default(Utils::getFilamentAuthGuard())
-                                    ->nullable()
+                                    ->required()
                                     ->maxLength(255),
 
                                 Select::make(config('permission.column_names.team_foreign_key'))

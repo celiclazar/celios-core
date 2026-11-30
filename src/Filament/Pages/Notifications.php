@@ -5,10 +5,11 @@ namespace Celios\Core\Filament\Pages;
 use Celios\Core\Filament\Traits\HasModuleToggle;
 use Filament\Notifications\Notification as FilamentNotification;
 use Filament\Pages\Page;
+use Livewire\WithPagination;
 
 class Notifications extends Page
 {
-    use HasModuleToggle;
+    use HasModuleToggle, WithPagination;
 
     protected static string|null|\BackedEnum $navigationIcon = 'heroicon-o-bell';
 
@@ -45,7 +46,7 @@ class Notifications extends Page
 
     public function markAllAsRead()
     {
-        auth()->user()->unreadNotifications->markAsRead();
+        auth()->user()?->unreadNotifications()->update(['read_at' => now()]);
 
         FilamentNotification::make()
             ->title(__('Sva obaveštenja su označena kao pročitana'))

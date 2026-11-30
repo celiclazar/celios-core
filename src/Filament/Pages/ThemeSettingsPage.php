@@ -6,6 +6,7 @@ use BackedEnum;
 use Celios\Core\Filament\Traits\HasModuleToggle;
 use Celios\Core\Models\Menu;
 use Celios\Core\Models\Setting;
+use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Services\ThemeInstallerService;
 use Celios\Core\Services\ThemeManager;
 use Celios\Core\Support\Themes\ThemePaletteRegistry;
@@ -120,8 +121,11 @@ class ThemeSettingsPage extends Page
                     }
 
                     $fullPath = Storage::disk('local')->path($relativePath);
-                    $result = app(ThemeInstallerService::class)->installFromZip($fullPath);
-                    @unlink($fullPath);
+                    try {
+                        $result = app(ThemeInstallerService::class)->installFromZip($fullPath);
+                    } finally {
+                        @unlink($fullPath);
+                    }
 
                     if ($result['success']) {
                         Notification::make()
@@ -278,6 +282,9 @@ class ThemeSettingsPage extends Page
             );
             Cache::forget("setting.{$colorKey}");
         }
+
+        app(MenuResolverService::class)->clearAllLocationCaches();
+        \Celios\Core\Models\Page::incrementCacheVersion();
 
         Notification::make()
             ->title(__('themes.settings_saved'))

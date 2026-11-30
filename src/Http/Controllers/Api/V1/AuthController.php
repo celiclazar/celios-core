@@ -6,6 +6,7 @@ use Celios\Core\Http\Controllers\Controller;
 use Celios\Core\Http\Requests\Api\V1\LoginRequest;
 use Celios\Core\Http\Resources\V1\UserResource;
 use Celios\Core\Models\User;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\JsonResponse;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
@@ -67,6 +69,8 @@ class AuthController extends Controller
         $user = User::where('email', $request->email)->first();
 
         if (! $user || ! Hash::check($request->password, $user->password)) {
+            event(new Failed('sanctum', $user, ['email' => $request->email]));
+
             throw ValidationException::withMessages([
                 'email' => [__('auth.failed')],
             ]);
@@ -91,6 +95,7 @@ class AuthController extends Controller
 
     /**
      * Send a password reset link to the given user's email.
+     * Always returns an identical 200 response to prevent account email enumeration.
      */
     public function forgotPassword(Request $request): JsonResponse
     {
@@ -98,16 +103,10 @@ class AuthController extends Controller
             'email' => ['required', 'email'],
         ]);
 
-        $status = Password::sendResetLink($request->only('email'));
-
-        if ($status !== Password::RESET_LINK_SENT) {
-            throw ValidationException::withMessages([
-                'email' => [__($status)],
-            ]);
-        }
+        Password::sendResetLink($request->only('email'));
 
         return response()->json([
-            'message' => __($status),
+            'message' => __('passwords.sent'),
         ]);
     }
 
@@ -158,10 +157,15 @@ class AuthController extends Controller
 
     /**
      * Revoke the current access token (logout).
+     * Safely handles SPA cookie-authenticated TransientToken instances without throwing.
      */
     public function logout(Request $request): JsonResponse
     {
-        $request->user()->currentAccessToken()?->delete();
+        $token = $request->user()?->currentAccessToken();
+
+        if ($token instanceof PersonalAccessToken) {
+            $token->delete();
+        }
 
         return response()->json([
             'message' => 'Successfully logged out.',

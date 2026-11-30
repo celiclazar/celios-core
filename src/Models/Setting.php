@@ -8,11 +8,44 @@ use Illuminate\Support\Facades\Cache;
 
 class Setting extends Model
 {
+    /**
+     * Per-request in-memory memoization cache for setting() lookups.
+     *
+     * @var array<string, mixed>
+     */
+    protected static array $memo = [];
+
     protected $fillable = [
         'key',
         'value',
         'type',
     ];
+
+    public static function hasMemo(string $key): bool
+    {
+        return array_key_exists($key, static::$memo);
+    }
+
+    public static function getMemo(string $key): mixed
+    {
+        return static::$memo[$key] ?? null;
+    }
+
+    public static function putMemo(string $key, mixed $value): void
+    {
+        static::$memo[$key] = $value;
+    }
+
+    public static function forgetMemo(?string $key = null): void
+    {
+        if ($key === null) {
+            static::$memo = [];
+
+            return;
+        }
+
+        unset(static::$memo[$key]);
+    }
 
     protected static function booted(): void
     {
@@ -35,6 +68,8 @@ class Setting extends Model
 
     public static function forgetCachedKey(string $key): void
     {
+        static::forgetMemo($key);
+
         try {
             Cache::forget("setting.{$key}");
 

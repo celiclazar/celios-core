@@ -4,10 +4,13 @@ namespace Celios\Core\Http\Controllers\Api\V1;
 
 use Celios\Core\Http\Controllers\Controller;
 use Celios\Core\Http\Resources\V1\PostResource;
+use Celios\Core\Models\CmsSlug;
+use Celios\Core\Models\Media;
 use Celios\Core\Models\Post;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\Rule;
 
 class PostController extends Controller
 {
@@ -17,21 +20,23 @@ class PostController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $locale = app()->getLocale();
-        $search = $request->input('search');
-        $categorySlug = $request->input('category');
+        $rawSearch = $request->input('search');
+        $search = is_string($rawSearch) ? trim($rawSearch) : null;
+        $rawCategory = $request->input('category');
+        $categorySlug = is_string($rawCategory) ? trim($rawCategory) : null;
         $perPage = min(max($request->integer('per_page', 10), 1), 50);
 
         $query = Post::query()
             ->published()
             ->with(['category', 'author', 'featuredImage'])
-            ->when($search, function ($q, $search) use ($locale) {
+            ->when($search !== null && $search !== '', function ($q) use ($search, $locale) {
                 $q->where(function ($sub) use ($search, $locale) {
                     $sub->where("title->{$locale}", 'like', "%{$search}%")
                         ->orWhere("excerpt->{$locale}", 'like', "%{$search}%")
                         ->orWhere("body->{$locale}", 'like', "%{$search}%");
                 });
             })
-            ->when($categorySlug, function ($q, $categorySlug) use ($locale) {
+            ->when($categorySlug !== null && $categorySlug !== '', function ($q) use ($categorySlug, $locale) {
                 $q->whereHas('category', function ($sub) use ($categorySlug, $locale) {
                     $sub->where("slug->{$locale}", $categorySlug);
                 });
@@ -49,15 +54,27 @@ class PostController extends Controller
     public function show(string $slugOrId): PostResource
     {
         $locale = app()->getLocale();
+        $defaultLocale = config('locales.default', 'sr');
 
-        $post = Post::query()
-            ->published()
-            ->with(['category', 'author', 'featuredImage'])
-            ->where(function ($query) use ($slugOrId, $locale) {
-                $query->where("slug->{$locale}", $slugOrId)
-                    ->orWhere('id', is_numeric($slugOrId) ? (int) $slugOrId : 0);
-            })
-            ->firstOrFail();
+        $indexed = CmsSlug::resolveModelId(Post::class, $slugOrId, $locale, [$defaultLocale]);
+        $post = $indexed !== null
+            ? Post::query()->published()->with(['category', 'author', 'featuredImage'])->whereKey($indexed['id'])->first()
+            : null;
+
+        if (! $post) {
+            $post = Post::query()
+                ->published()
+                ->with(['category', 'author', 'featuredImage'])
+                ->where(function ($query) use ($slugOrId, $locale, $defaultLocale) {
+                    $query->where("slug->{$locale}", $slugOrId)
+                        ->orWhere("slug->{$defaultLocale}", $slugOrId);
+
+                    if (ctype_digit($slugOrId)) {
+                        $query->orWhere('id', (int) $slugOrId);
+                    }
+                })
+                ->firstOrFail();
+        }
 
         // Increment views count silently
         $post->increment('views_count');
@@ -103,7 +120,7 @@ class PostController extends Controller
         $validated = $request->validate([
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'author_id' => ['nullable', 'integer', 'exists:users,id'],
-            'featured_image_id' => ['nullable', 'string', 'exists:media,id'],
+            'featured_image_id' => ['nullable', 'string', Rule::exists((new Media)->getTable(), 'id')],
             'title' => ['required', 'array'],
             'slug' => ['required', 'array'],
             'excerpt' => ['nullable', 'array'],
@@ -129,7 +146,7 @@ class PostController extends Controller
         $validated = $request->validate([
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'author_id' => ['nullable', 'integer', 'exists:users,id'],
-            'featured_image_id' => ['nullable', 'string', 'exists:media,id'],
+            'featured_image_id' => ['nullable', 'string', Rule::exists((new Media)->getTable(), 'id')],
             'title' => ['sometimes', 'required', 'array'],
             'slug' => ['sometimes', 'required', 'array'],
             'excerpt' => ['nullable', 'array'],

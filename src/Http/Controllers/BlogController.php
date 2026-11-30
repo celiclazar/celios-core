@@ -13,12 +13,13 @@ class BlogController extends Controller
     {
         $locale = $this->resolveLocale($locale);
 
-        $search = $request->input('search');
+        $rawSearch = $request->input('search');
+        $search = is_string($rawSearch) ? trim($rawSearch) : null;
 
         $posts = Post::query()
             ->published()
             ->with(['category', 'author', 'featuredImage'])
-            ->when($search, function ($query, $search) use ($locale) {
+            ->when($search !== null && $search !== '', function ($query) use ($search, $locale) {
                 $query->where(function ($q) use ($search, $locale) {
                     $q->where("title->{$locale}", 'like', "%{$search}%")
                         ->orWhere("excerpt->{$locale}", 'like', "%{$search}%")
@@ -96,13 +97,14 @@ class BlogController extends Controller
 
         abort_if(! $category, 404);
 
-        $search = $request->input('search');
+        $rawSearch = $request->input('search');
+        $search = is_string($rawSearch) ? trim($rawSearch) : null;
 
         $posts = Post::query()
             ->published()
             ->where('category_id', $category->id)
             ->with(['category', 'author', 'featuredImage'])
-            ->when($search, function ($query, $search) use ($locale) {
+            ->when($search !== null && $search !== '', function ($query) use ($search, $locale) {
                 $query->where(function ($q) use ($search, $locale) {
                     $q->where("title->{$locale}", 'like', "%{$search}%")
                         ->orWhere("excerpt->{$locale}", 'like', "%{$search}%")

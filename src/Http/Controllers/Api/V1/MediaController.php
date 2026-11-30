@@ -29,11 +29,12 @@ class MediaController extends Controller
     {
         $this->authorize('viewAny', Media::class);
 
-        $search = $request->input('search');
+        $rawSearch = $request->input('search');
+        $search = is_string($rawSearch) ? trim($rawSearch) : null;
         $perPage = min(max($request->integer('per_page', 20), 1), 50);
 
         $media = Media::query()
-            ->when($search, fn ($q, $search) => $q->where(function ($sub) use ($search) {
+            ->when($search !== null && $search !== '', fn ($q) => $q->where(function ($sub) use ($search) {
                 $sub->where('name', 'like', "%{$search}%")
                     ->orWhere('alt', 'like', "%{$search}%")
                     ->orWhere('title', 'like', "%{$search}%");
@@ -88,8 +89,8 @@ class MediaController extends Controller
             ], 503);
         }
 
-        $disk = config('curator.disk', 'public');
-        $directory = config('curator.directory', 'media');
+        $disk = (string) config('curator.default_disk', config('curator.disk', 'public'));
+        $directory = (string) (config('curator.default_directory', config('curator.directory')) ?: 'media');
         $guessedExt = strtolower((string) ($file->extension() ?: $file->getClientOriginalExtension()));
         $ext = in_array($guessedExt, self::ALLOWED_EXTENSIONS, true) ? $guessedExt : 'bin';
         $storedName = Str::uuid().'.'.$ext;

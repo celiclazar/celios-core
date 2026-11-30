@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator as ValidationValidator;
@@ -98,11 +99,15 @@ class FormSubmissionService
                     };
                     break;
                 case 'textarea':
+                    $fieldRules[] = 'string';
+                    $fieldRules[] = 'max:10000';
+                    break;
                 case 'text':
                 case 'select':
                 case 'radio':
                 default:
                     $fieldRules[] = 'string';
+                    $fieldRules[] = 'max:500';
                     break;
             }
 
@@ -139,6 +144,8 @@ class FormSubmissionService
                         try {
                             $scanner->scan($file);
                         } catch (MalwareDetectedException $e) {
+                            $this->cleanupUploadedFiles($uploadedFiles);
+
                             Log::alert('[SECURITY_AUDIT] Malware blocked in form submission', [
                                 'channel' => $channel,
                                 'field' => $key,
@@ -148,6 +155,9 @@ class FormSubmissionService
                             ]);
 
                             return ['submission' => null, 'malware_field' => $key];
+                        } catch (\Throwable $e) {
+                            $this->cleanupUploadedFiles($uploadedFiles);
+                            throw $e;
                         }
 
                         $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
@@ -180,6 +190,26 @@ class FormSubmissionService
         $this->sendNotifications($form, $submission, $data);
 
         return ['submission' => $submission, 'malware_field' => null];
+    }
+
+    /**
+     * Best-effort cleanup of already uploaded submission files if a subsequent file fails scanning/validation.
+     *
+     * @param  array<string, array<string, mixed>>  $uploadedFiles
+     */
+    protected function cleanupUploadedFiles(array $uploadedFiles): void
+    {
+        foreach ($uploadedFiles as $fileData) {
+            $path = $fileData['path'] ?? null;
+            $disk = is_string($fileData['disk'] ?? null) ? $fileData['disk'] : 'submissions';
+            if (is_string($path) && $path !== '') {
+                try {
+                    Storage::disk($disk)->delete($path);
+                } catch (\Throwable) {
+                    // Ignore cleanup failure
+                }
+            }
+        }
     }
 
     /**

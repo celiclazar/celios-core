@@ -17,10 +17,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (Schema::hasTable('activity_log') && Schema::hasColumn('activity_log', 'batch_uuid')) {
-            Schema::table('activity_log', function (Blueprint $table) {
-                $table->dropColumn('batch_uuid');
-            });
-        }
+        // No-op: batch_uuid may also be owned by spatie/laravel-activitylog's base migration.
     }
 };

@@ -14,16 +14,32 @@ class JobBatch extends Model
 
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $fillable = [
+        'id',
+        'name',
+        'total_jobs',
+        'pending_jobs',
+        'failed_jobs',
+        'failed_job_ids',
+        'options',
+        'cancelled_at',
+        'created_at',
+        'finished_at',
+    ];
+
+    protected $hidden = [
+        'options',
+        'failed_job_ids',
+    ];
 
     protected $casts = [
         'total_jobs' => 'integer',
         'pending_jobs' => 'integer',
         'failed_jobs' => 'integer',
         'failed_job_ids' => 'array',
-        'cancelled_at' => 'datetime',
-        'created_at' => 'datetime',
-        'finished_at' => 'datetime',
+        'cancelled_at' => 'timestamp',
+        'created_at' => 'timestamp',
+        'finished_at' => 'timestamp',
     ];
 
     /**

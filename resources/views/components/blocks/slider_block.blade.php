@@ -22,12 +22,23 @@
              data-autoplay="{{ $autoplay ? 'true' : 'false' }}">
 
             {{-- Swiper slajdovi (Slike) --}}
+            @php
+                $mediaClass = config('curator.model', \Awcodes\Curator\Models\Media::class);
+                $sliderCandidateIds = [];
+                foreach ($images as $imgCandidate) {
+                    if ((is_string($imgCandidate) && ! str_starts_with($imgCandidate, 'http') && ! str_starts_with($imgCandidate, '/') && ! str_contains($imgCandidate, '/')) || is_numeric($imgCandidate)) {
+                        $sliderCandidateIds[] = $imgCandidate;
+                    }
+                }
+                $sliderMediaMap = $sliderCandidateIds !== []
+                    ? $mediaClass::whereIn('id', array_unique($sliderCandidateIds))->get()->keyBy('id')
+                    : collect();
+            @endphp
             <div class="swiper-wrapper">
                 @foreach($images as $imagePath)
                     @if(!empty($imagePath))
                         @php
-                            $mediaClass = config('curator.model', \Awcodes\Curator\Models\Media::class);
-                            $media = (is_string($imagePath) || is_numeric($imagePath)) ? $mediaClass::find($imagePath) : null;
+                            $media = (is_string($imagePath) || is_numeric($imagePath)) ? $sliderMediaMap->get($imagePath) : null;
                             $imgSrc = $media?->url ?? (is_string($imagePath) && (str_starts_with($imagePath, 'http') || str_starts_with($imagePath, '/')) ? $imagePath : (is_string($imagePath) ? \Illuminate\Support\Facades\Storage::url($imagePath) : ''));
                             $imgSrc = safe_url($imgSrc, allowMailtoTel: false, fallback: '');
                         @endphp

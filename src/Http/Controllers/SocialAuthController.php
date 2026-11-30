@@ -24,16 +24,29 @@ class SocialAuthController extends Controller
      */
     public function redirect(Request $request, string $provider): Response
     {
+        $provider = strtolower(trim($provider));
+
         if (! $this->socialAuthService->isProviderSupported($provider)) {
-            abort(404, "OAuth provider [{$provider}] is not supported.");
+            abort(404, 'OAuth provider is not supported.');
         }
 
-        // Store intent (e.g., admin panel login vs public frontend)
+        // Store intent (clear stale flag when starting a non-admin flow)
         if ($request->has('admin')) {
             session(['social_auth_admin' => true]);
+        } else {
+            session()->forget('social_auth_admin');
         }
 
-        return Socialite::driver($provider)->redirect();
+        try {
+            return Socialite::driver($provider)->redirect();
+        } catch (Throwable $e) {
+            Log::warning('OAuth provider redirect unavailable', [
+                'provider' => $provider,
+                'exception' => $e->getMessage(),
+            ]);
+
+            abort(404, 'OAuth provider is not configured.');
+        }
     }
 
     /**
@@ -41,20 +54,25 @@ class SocialAuthController extends Controller
      */
     public function callback(Request $request, string $provider): RedirectResponse
     {
+        $provider = strtolower(trim($provider));
+
         if (! $this->socialAuthService->isProviderSupported($provider)) {
-            abort(404, "OAuth provider [{$provider}] is not supported.");
+            abort(404, 'OAuth provider is not supported.');
         }
+
+        $isAdminIntent = (bool) session()->pull('social_auth_admin', false);
 
         try {
             $socialiteUser = Socialite::driver($provider)->user();
 
             $user = $this->socialAuthService->handleProviderCallback($provider, $socialiteUser);
 
-            Auth::login($user, remember: true);
+            // Do not force persistent remember-me cookies on admin SSO sessions
+            Auth::login($user, remember: ! $isAdminIntent);
 
             $request->session()->regenerate();
 
-            if (session()->pull('social_auth_admin', false)) {
+            if ($isAdminIntent) {
                 return redirect()->intended('/admin');
             }
 

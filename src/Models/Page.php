@@ -9,6 +9,7 @@ use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Spatie\Translatable\HasTranslations;
 
 class Page extends Model
@@ -143,21 +144,23 @@ class Page extends Model
 
     public function publish(?int $userId = null, ?string $note = null): bool
     {
-        if (empty($this->draft_content)) {
+        if ($this->draft_content === null) {
             return false;
         }
 
-        $this->createRevision(
-            userId: $userId,
-            note: $note ?: __('notifications.page_published_snapshot')
-        );
+        return DB::transaction(function () use ($userId, $note): bool {
+            $this->createRevision(
+                userId: $userId,
+                note: $note ?: __('notifications.page_published_snapshot')
+            );
 
-        $this->update([
-            'content' => $this->draft_content,
-            'draft_content' => null,
-        ]);
+            $this->update([
+                'content' => $this->draft_content,
+                'draft_content' => null,
+            ]);
 
-        return true;
+            return true;
+        });
     }
 
     public function restoreRevision(PageRevision|int $revision): bool

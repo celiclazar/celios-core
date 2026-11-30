@@ -29,6 +29,17 @@ class Section extends Model
         'is_active' => 'boolean',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function () {
+            Page::incrementCacheVersion();
+        });
+
+        static::deleted(function () {
+            Page::incrementCacheVersion();
+        });
+    }
+
     public function getGridClasses(): string
     {
         return match ($this->layout ?? '1_col') {

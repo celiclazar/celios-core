@@ -23,8 +23,8 @@ class LocalizationWidget extends Widget
     protected function getViewData(): array
     {
         try {
-            $pages = Page::all();
-            $posts = Post::all();
+            $pages = Page::query()->select(['id', 'title'])->get();
+            $posts = Post::query()->select(['id', 'title'])->get();
             $total = $pages->count() + $posts->count();
 
             if ($total > 0) {

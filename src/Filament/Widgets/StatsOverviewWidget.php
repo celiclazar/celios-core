@@ -29,8 +29,8 @@ class StatsOverviewWidget extends Widget
             $submissionsCount = class_exists(FormSubmission::class) ? FormSubmission::count() : 0;
             $usersCount = class_exists(User::class) ? User::count() : 1;
 
-            $pages = Page::all();
-            $posts = Post::all();
+            $pages = Page::query()->select(['id', 'title'])->get();
+            $posts = Post::query()->select(['id', 'title'])->get();
             $totalItems = $pages->count() + $posts->count();
             $enTranslated = 0;
 

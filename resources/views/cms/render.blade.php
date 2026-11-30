@@ -26,7 +26,7 @@
     };
     $collectTypes($contentBlocks);
 
-    $needsSlider = isset($blockTypes['slider_block']) || isset($blockTypes['section_block']) || isset($blockTypes['section_reference']);
+    $needsSlider = isset($blockTypes['slider_block']) || isset($blockTypes['gallery_block']) || isset($blockTypes['section_block']) || isset($blockTypes['section_reference']);
     $needsLightbox = isset($blockTypes['gallery_block']) || isset($blockTypes['image_block']) || isset($blockTypes['section_block']) || isset($blockTypes['section_reference']);
 @endphp
 <!DOCTYPE html>

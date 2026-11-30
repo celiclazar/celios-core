@@ -23,12 +23,19 @@ class UserController extends Controller
     {
         $this->authorize('viewAny', User::class);
 
-        $search = $request->input('search');
+        $rawSearch = $request->input('search');
+        $search = is_string($rawSearch) ? trim($rawSearch) : null;
         $perPage = min(max($request->integer('per_page', 15), 1), 50);
+
+        $actor = $request->user();
+        $isSuperAdmin = $actor && method_exists($actor, 'hasAnyRole') && $actor->hasAnyRole(['super_admin', 'super-admin']);
 
         $users = User::query()
             ->with('roles')
-            ->when($search, fn ($q, $search) => $q->where(function ($sub) use ($search) {
+            ->when(! $isSuperAdmin, function ($q) {
+                $q->whereDoesntHave('roles', fn ($r) => $r->whereIn('name', ['super_admin', 'super-admin']));
+            })
+            ->when($search !== null && $search !== '', fn ($q) => $q->where(function ($sub) use ($search) {
                 $sub->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
                     ->orWhere('username', 'like', "%{$search}%");

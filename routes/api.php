@@ -44,7 +44,7 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    Route::middleware(['auth:sanctum', 'user.active'])->prefix('profile')->group(function () {
+    Route::middleware(['auth:sanctum', 'user.active', 'throttle:15,1'])->prefix('profile')->group(function () {
         Route::put('/', [ProfileController::class, 'update']);
         Route::put('/password', [ProfileController::class, 'updatePassword']);
         Route::delete('/', [ProfileController::class, 'destroy']);
@@ -81,8 +81,10 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/documents', [DocumentController::class, 'index']);
         Route::get('/documents/{slugOrId}', [DocumentController::class, 'show']);
-        Route::get('/documents/{document}/download', [DocumentController::class, 'download']);
-        Route::get('/documents/{document}/preview', [DocumentController::class, 'preview']);
+        Route::get('/documents/{document}/download', [DocumentController::class, 'download'])
+            ->middleware('throttle:60,1');
+        Route::get('/documents/{document}/preview', [DocumentController::class, 'preview'])
+            ->middleware('throttle:60,1');
     });
 
     // ==========================================
@@ -100,8 +102,10 @@ Route::prefix('v1')->group(function () {
     Route::middleware('module:newsletter')->group(function () {
         Route::post('/newsletter/subscribe', [NewsletterController::class, 'subscribe'])
             ->middleware('throttle:newsletter-subscribe');
-        Route::get('/newsletter/verify/{token}', [NewsletterController::class, 'verify']);
-        Route::post('/newsletter/unsubscribe', [NewsletterController::class, 'unsubscribe']);
+        Route::get('/newsletter/verify/{token}', [NewsletterController::class, 'verify'])
+            ->middleware('throttle:20,1');
+        Route::post('/newsletter/unsubscribe', [NewsletterController::class, 'unsubscribe'])
+            ->middleware('throttle:20,1');
     });
 
     // ==========================================
@@ -154,7 +158,8 @@ Route::prefix('v1')->group(function () {
         Route::delete('/users/{user}', [UserController::class, 'destroy']);
 
         // System (Activity Logs & Notifications)
-        Route::get('/activities', [SystemController::class, 'activities']);
+        Route::get('/activities', [SystemController::class, 'activities'])
+            ->middleware('module:activity_log');
         Route::get('/notifications', [SystemController::class, 'notifications']);
         Route::post('/notifications/{id}/read', [SystemController::class, 'markNotificationRead']);
 

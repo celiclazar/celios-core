@@ -20,13 +20,23 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
-        $validated = $request->validate([
+        $emailChanging = $request->filled('email')
+            && strtolower(trim((string) $request->input('email'))) !== strtolower((string) $user?->email);
+
+        $rules = [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'email' => ['sometimes', 'required', 'string', 'lowercase', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user?->id)],
             'username' => ['nullable', 'string', 'max:255', Rule::unique('users', 'username')->ignore($user?->id)],
             'phone' => ['nullable', 'string', 'max:50'],
             'avatar' => ['nullable', 'string', 'max:500'],
-        ]);
+        ];
+
+        if ($emailChanging) {
+            $rules['current_password'] = ['required', 'current_password'];
+        }
+
+        $validated = $request->validate($rules);
+        unset($validated['current_password']);
 
         $user->fill($validated);
 

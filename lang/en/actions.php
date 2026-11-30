@@ -23,4 +23,6 @@ return [
     'save_snapshot' => 'Save Snapshot',
     'back_to_editor' => 'Back to Editor',
     'open_section' => 'Open section in new tab',
+    'open' => 'Open',
+    'actions' => 'Actions',
 ];

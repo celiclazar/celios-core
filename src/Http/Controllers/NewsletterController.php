@@ -6,6 +6,7 @@ use Celios\Core\Jobs\Newsletter\SendSubscriptionConfirmationJob;
 use Celios\Core\Models\NewsletterCampaign;
 use Celios\Core\Models\NewsletterCampaignLog;
 use Celios\Core\Models\NewsletterSubscriber;
+use Celios\Core\Services\Security\CaptchaService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -42,6 +43,27 @@ class NewsletterController extends Controller
             }
         }
 
+        // 1b. Captcha verification when enabled
+        $captchaService = app(CaptchaService::class);
+        if ($captchaService->isEnabled()) {
+            $captchaToken = $request->input('cf-turnstile-response')
+                ?: $request->input('g-recaptcha-response')
+                ?: $request->input('_captcha_token');
+
+            if (! $captchaService->verify(is_string($captchaToken) ? $captchaToken : null, $request->ip())) {
+                $captchaError = __('forms.captcha_failed', [], 'Spam verification failed. Please try again.');
+                if ($request->expectsJson() || $request->ajax()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => $captchaError,
+                        'errors' => ['captcha' => [$captchaError]],
+                    ], 422);
+                }
+
+                return redirect()->back()->withErrors(['captcha' => $captchaError])->withInput();
+            }
+        }
+
         // 2. Validate input
         $validated = $request->validate([
             'email' => 'required|email|max:255',
@@ -58,6 +80,11 @@ class NewsletterController extends Controller
         if ($subscriber) {
             if ($subscriber->status === 'active') {
                 return $this->subscribeResponse($request, true, __('newsletter.already_subscribed'));
+            }
+
+            // Never reactivate hard-bounced email addresses automatically (protects sender reputation)
+            if ($subscriber->status === 'bounced') {
+                return $this->subscribeResponse($request, true, __('newsletter.confirm_email_sent'));
             }
 
             // If pending or unsubscribed, re-issue confirmation or reactivate
@@ -203,12 +230,14 @@ class NewsletterController extends Controller
     {
         $log = NewsletterCampaignLog::where('tracking_token', $token)->first();
 
-        if ($log && is_null($log->opened_at)) {
-            $log->update([
-                'opened_at' => now(),
-            ]);
+        if ($log) {
+            $updated = NewsletterCampaignLog::whereKey($log->id)
+                ->whereNull('opened_at')
+                ->update(['opened_at' => now()]);
 
-            NewsletterCampaign::where('id', $log->campaign_id)->increment('open_count');
+            if ($updated === 1) {
+                NewsletterCampaign::where('id', $log->campaign_id)->increment('open_count');
+            }
         }
 
         // 1x1 transparent GIF
@@ -224,21 +253,27 @@ class NewsletterController extends Controller
 
     /**
      * Track link clicks and redirect safely.
+     * Supports HMAC-signed external campaign URLs as well as configured host allowlists.
      */
     public function trackClick(Request $request, string $token): RedirectResponse
     {
         $target = $request->query('target');
+        $sig = $request->query('sig');
 
         $log = NewsletterCampaignLog::where('tracking_token', $token)->first();
 
         if ($log) {
-            if (is_null($log->clicked_at)) {
-                $log->update(['clicked_at' => now()]);
+            $clickUpdated = NewsletterCampaignLog::whereKey($log->id)
+                ->whereNull('clicked_at')
+                ->update(['clicked_at' => now()]);
+            if ($clickUpdated === 1) {
                 NewsletterCampaign::where('id', $log->campaign_id)->increment('click_count');
             }
 
-            if (is_null($log->opened_at)) {
-                $log->update(['opened_at' => now()]);
+            $openUpdated = NewsletterCampaignLog::whereKey($log->id)
+                ->whereNull('opened_at')
+                ->update(['opened_at' => now()]);
+            if ($openUpdated === 1) {
                 NewsletterCampaign::where('id', $log->campaign_id)->increment('open_count');
             }
         }
@@ -247,12 +282,19 @@ class NewsletterController extends Controller
             return redirect()->to('/');
         }
 
-        // Open redirect mitigation: restrict scheme to http/https and validate target host against allowlist
+        // Restrict scheme to http/https only
         $scheme = strtolower((string) parse_url($target, PHP_URL_SCHEME));
         if (! in_array($scheme, ['http', 'https'], true)) {
             return redirect()->to('/');
         }
 
+        // Allow any http/https link explicitly HMAC-signed by our campaign mailer for this tracking token
+        $expectedSig = hash_hmac('sha256', $token.'|'.$target, (string) config('app.key'));
+        if (is_string($sig) && $sig !== '' && hash_equals($expectedSig, $sig)) {
+            return redirect()->away($target);
+        }
+
+        // Unsigned click links fall back to strict host allowlist
         $targetHost = strtolower((string) parse_url($target, PHP_URL_HOST));
         $appHost = strtolower((string) parse_url((string) config('app.url', 'http://localhost'), PHP_URL_HOST));
         $devHosts = app()->environment(['local', 'testing']) ? ['localhost', '127.0.0.1'] : [];

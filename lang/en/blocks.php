@@ -48,4 +48,5 @@ return [
     'button_block_title' => 'Button / Action (Button Block)',
     'custom_section_title' => 'Custom Section Layout',
     'section_reference_title' => 'Section from Library',
+    'view_details' => 'View Details',
 ];

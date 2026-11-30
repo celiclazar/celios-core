@@ -9,29 +9,51 @@ use Illuminate\Support\Facades\Cache;
 if (! function_exists('setting')) {
     function setting($key, $default = null)
     {
+        $key = (string) $key;
         $missingSentinel = '__celios_setting_missing__';
         $nullSentinel = '__celios_setting_null__';
         $cacheKey = "setting.{$key}";
 
-        $fetchFromDb = static function () use ($key, $missingSentinel, $nullSentinel) {
-            $setting = Setting::where('key', $key)->first();
+        if (Setting::hasMemo($key)) {
+            $memoVal = Setting::getMemo($key);
 
-            if (! $setting) {
-                return $missingSentinel;
-            }
-
-            return $setting->value === null ? $nullSentinel : $setting->value;
-        };
-
-        try {
-            $value = Cache::rememberForever($cacheKey, $fetchFromDb);
-        } catch (Throwable $e) {
-            try {
-                $value = $fetchFromDb();
-            } catch (Throwable $dbException) {
+            if ($memoVal === $missingSentinel) {
                 return $default;
             }
+
+            return $memoVal === $nullSentinel ? null : $memoVal;
         }
+
+        $value = null;
+        $cacheHit = false;
+
+        try {
+            if (Cache::has($cacheKey)) {
+                $value = Cache::get($cacheKey);
+                $cacheHit = true;
+            }
+        } catch (Throwable) {
+            $cacheHit = false;
+        }
+
+        if (! $cacheHit) {
+            try {
+                $setting = Setting::where('key', $key)->first();
+                $value = ! $setting
+                    ? $missingSentinel
+                    : ($setting->value === null ? $nullSentinel : $setting->value);
+            } catch (Throwable) {
+                return $default;
+            }
+
+            try {
+                Cache::forever($cacheKey, $value);
+            } catch (Throwable) {
+                // Ignore cache write failures
+            }
+        }
+
+        Setting::putMemo($key, $value);
 
         if ($value === $missingSentinel) {
             return $default;

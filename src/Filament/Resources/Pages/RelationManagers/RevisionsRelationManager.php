@@ -61,7 +61,12 @@ class RevisionsRelationManager extends RelationManager
                 IconColumn::make('is_current')
                     ->label(fn () => __('fields.current_live_version'))
                     ->boolean()
-                    ->state(fn (PageRevision $record): bool => $record->isCurrentLive())
+                    ->state(function (PageRevision $record): bool {
+                        /** @var Page $owner */
+                        $owner = $this->getOwnerRecord();
+
+                        return json_encode($record->content) === json_encode($owner->content);
+                    })
                     ->trueIcon('heroicon-o-check-badge')
                     ->falseIcon('heroicon-o-minus')
                     ->trueColor('success')

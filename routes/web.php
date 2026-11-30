@@ -7,6 +7,7 @@ use Celios\Core\Http\Controllers\NewsletterController;
 use Celios\Core\Http\Controllers\SitemapController;
 use Celios\Core\Http\Controllers\SocialAuthController;
 use Celios\Core\Models\Category;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 $configuredLocales = array_keys(config('locales.available', [
@@ -26,18 +27,31 @@ $categoryPrefixPattern = implode('|', array_map(
 )) ?: 'categories';
 
 // ==========================================
-// 1. LANGUAGE SWITCHER
+// 1. LANGUAGE SWITCHER (same-origin Referer protection against open redirects)
 // ==========================================
-Route::get('/language/{locale}', function ($locale) {
+Route::get('/language/{locale}', function (Request $request, string $locale) {
     $locales = function_exists('active_locale_codes')
         ? active_locale_codes()
         : array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano']));
 
     if (in_array($locale, $locales, true)) {
         session()->put('locale', $locale);
+    } else {
+        $locale = app()->getLocale();
     }
 
-    return redirect()->back();
+    $referer = $request->headers->get('referer');
+    if (is_string($referer) && $referer !== '') {
+        $refHost = strtolower((string) parse_url($referer, PHP_URL_HOST));
+        $reqHost = strtolower($request->getHost());
+        $refScheme = strtolower((string) parse_url($referer, PHP_URL_SCHEME));
+
+        if ($refHost === $reqHost && in_array($refScheme, ['http', 'https'], true)) {
+            return redirect()->to($referer);
+        }
+    }
+
+    return redirect()->to(url("/{$locale}"));
 })->name('language.switch');
 
 // ==========================================

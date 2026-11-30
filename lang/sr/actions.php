@@ -23,4 +23,6 @@ return [
     'save_snapshot' => 'Sačuvaj snapshot',
     'back_to_editor' => 'Nazad na uređivanje',
     'open_section' => 'Otvori sekciju u novom tabu',
+    'open' => 'Otvori',
+    'actions' => 'Akcije',
 ];

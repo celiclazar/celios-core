@@ -64,7 +64,11 @@ class User extends Authenticatable implements FilamentUser, HasMedia, PasskeyUse
 
     protected static function newFactory()
     {
-        return UserFactory::new();
+        if (class_exists(UserFactory::class)) {
+            return UserFactory::new();
+        }
+
+        return null;
     }
 
     protected string $guard_name = 'web';
@@ -164,6 +168,10 @@ class User extends Authenticatable implements FilamentUser, HasMedia, PasskeyUse
                 }
 
                 $normalized = strtolower(trim((string) $value));
+
+                if ($normalized === 'suspended') {
+                    return 'suspended';
+                }
 
                 return in_array($normalized, ['active', '1', 'true', 'yes', 'on'], true) ? 'active' : 'inactive';
             },

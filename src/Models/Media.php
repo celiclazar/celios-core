@@ -5,6 +5,7 @@ namespace Celios\Core\Models;
 use Awcodes\Curator\Models\Media as CuratorMedia;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Support\Facades\Storage;
 
 class Media extends CuratorMedia
 {
@@ -26,7 +27,19 @@ class Media extends CuratorMedia
                     return $this->path;
                 }
 
-                return '/storage/'.ltrim($this->path, '/');
+                $diskName = is_string($this->disk) && $this->disk !== ''
+                    ? $this->disk
+                    : (string) config('curator.default_disk', 'public');
+
+                if ($diskName === 'public') {
+                    return '/storage/'.ltrim($this->path, '/');
+                }
+
+                try {
+                    return Storage::disk($diskName)->url($this->path);
+                } catch (\Throwable) {
+                    return '/storage/'.ltrim($this->path, '/');
+                }
             }
         );
     }

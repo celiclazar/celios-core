@@ -84,12 +84,7 @@
 
     $headerAlign = ($header['align'] ?? 'left') === 'center' ? 'text-center mx-auto' : 'text-left';
 
-    $blockModuleMap = [
-        'posts_block' => 'blog',
-        'documents_block' => 'documents',
-        'form_block' => 'forms',
-        'newsletter' => 'newsletter',
-    ];
+    $blockModuleMap = \Celios\Core\Services\ModuleManager::getBlockModuleMap();
 @endphp
 
 <section class="w-full relative transition-colors duration-200 {{ $bgClasses }} {{ $padClasses }}">

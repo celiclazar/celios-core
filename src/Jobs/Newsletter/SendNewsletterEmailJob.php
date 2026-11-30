@@ -85,31 +85,48 @@ class SendNewsletterEmailJob implements ShouldQueue
                 'token' => $log->tracking_token,
             ]);
 
-            // 4. Merge tags replacement
-            $replacements = [
+            // 4. Merge tags replacement (HTML-escaped for body, plain text for email subject header)
+            $htmlReplacements = [
                 '{{first_name}}' => e($subscriber->first_name ?? ''),
                 '{{last_name}}' => e($subscriber->last_name ?? ''),
                 '{{name}}' => e($subscriber->full_name),
                 '{{email}}' => e($subscriber->email),
                 '{{unsubscribe_url}}' => $unsubscribeUrl,
             ];
-            $content = str_replace(array_keys($replacements), array_values($replacements), $content);
-            $subject = str_replace(array_keys($replacements), array_values($replacements), $subject);
+            $plainReplacements = [
+                '{{first_name}}' => (string) ($subscriber->first_name ?? ''),
+                '{{last_name}}' => (string) ($subscriber->last_name ?? ''),
+                '{{name}}' => (string) $subscriber->full_name,
+                '{{email}}' => (string) $subscriber->email,
+                '{{unsubscribe_url}}' => $unsubscribeUrl,
+            ];
+            $content = str_replace(array_keys($htmlReplacements), array_values($htmlReplacements), $content);
+            $subject = str_replace(array_keys($plainReplacements), array_values($plainReplacements), $subject);
 
-            // 5. Rewrite external links in content for click tracking
-            $content = preg_replace_callback('/<a\s+(?:[^>]*?\s+)?href="([^"]*)"/i', function ($matches) use ($log) {
-                $url = $matches[1];
-                // Do not rewrite anchors, mailto or tracking/unsubscribe links
-                if (empty($url) || str_starts_with($url, '#') || str_starts_with($url, 'mailto:') || str_contains($url, '/newsletter/')) {
+            // 5. Rewrite external links in content for HMAC-signed click tracking (replaces only href attribute)
+            $content = (string) preg_replace_callback('/(<a\s+(?:[^>]*?\s+)?href=")([^"]*)(")/i', function ($matches) use ($log) {
+                $prefix = $matches[1];
+                $url = html_entity_decode($matches[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $suffix = $matches[3];
+
+                // Do not rewrite anchors, mailto/tel, or newsletter tracking/unsubscribe links
+                if (
+                    $url === ''
+                    || str_starts_with($url, '#')
+                    || preg_match('/^(mailto:|tel:)/i', $url)
+                    || str_contains($url, '/newsletter/')
+                ) {
                     return $matches[0];
                 }
 
+                $sig = hash_hmac('sha256', $log->tracking_token.'|'.$url, (string) config('app.key'));
                 $trackingRedirect = route('newsletter.track.click', [
                     'token' => $log->tracking_token,
                     'target' => $url,
+                    'sig' => $sig,
                 ]);
 
-                return str_replace($url, $trackingRedirect, $matches[0]);
+                return $prefix.e($trackingRedirect).$suffix;
             }, $content);
 
             // 6. Send email

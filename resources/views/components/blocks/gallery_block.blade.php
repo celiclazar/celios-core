@@ -8,9 +8,20 @@
 
     $resolvedImages = [];
     if (!empty($images) && is_array($images)) {
+        // Batch-load all media IDs in a single query to avoid N+1
+        $candidateIds = [];
+        foreach ($images as $img) {
+            if ((is_string($img) && ! str_starts_with($img, 'http') && ! str_starts_with($img, '/')) || is_numeric($img)) {
+                $candidateIds[] = $img;
+            }
+        }
+        $mediaMap = $candidateIds !== []
+            ? $mediaClass::whereIn('id', array_unique($candidateIds))->get()->keyBy('id')
+            : collect();
+
         foreach ($images as $img) {
             if (is_string($img) || is_numeric($img)) {
-                $m = $mediaClass::find($img);
+                $m = $mediaMap->get($img);
                 if ($m) {
                     $resolvedImages[] = [
                         'url' => $m->url,

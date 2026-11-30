@@ -54,13 +54,17 @@ class EditPage extends EditRecord
                 ->icon('heroicon-m-cloud-arrow-up')
                 ->color('success')
                 ->requiresConfirmation()
-                ->hidden(fn () => empty($this->getRecord()->draft_content))
+                ->hidden(fn () => $this->getRecord()->getAttribute('draft_content') === null)
                 ->action(function () {
+                    // Persist any unsaved builder edits before publishing
+                    $this->save(shouldRedirect: false, shouldSendSavedNotification: false);
+
                     /** @var Page $record */
-                    $record = $this->getRecord();
+                    $record = $this->getRecord()->fresh();
                     $record->publish(auth()->id());
 
-                    $this->refreshFormData(['draft_content']);
+                    $this->record = $record->fresh();
+                    $this->fillForm();
 
                     Notification::make()
                         ->title(fn () => __('notifications.page_launched'))

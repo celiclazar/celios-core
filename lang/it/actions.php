@@ -23,4 +23,6 @@ return [
     'save_snapshot' => 'Salva Istantanea',
     'back_to_editor' => 'Torna all\'editor',
     'open_section' => 'Apri sezione in una nuova scheda',
+    'open' => 'Apri',
+    'actions' => 'Azioni',
 ];

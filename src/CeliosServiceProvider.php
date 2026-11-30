@@ -34,6 +34,7 @@ use Celios\Core\Models\MenuItem;
 use Celios\Core\Models\NewsletterCampaign;
 use Celios\Core\Models\NewsletterSubscriber;
 use Celios\Core\Models\Page;
+use Celios\Core\Models\PageRevision;
 use Celios\Core\Models\Post;
 use Celios\Core\Models\Section;
 use Celios\Core\Models\Setting;
@@ -52,6 +53,7 @@ use Celios\Core\Policies\MenuPolicy;
 use Celios\Core\Policies\NewsletterCampaignPolicy;
 use Celios\Core\Policies\NewsletterSubscriberPolicy;
 use Celios\Core\Policies\PagePolicy;
+use Celios\Core\Policies\PageRevisionPolicy;
 use Celios\Core\Policies\PostPolicy;
 use Celios\Core\Policies\RolePolicy;
 use Celios\Core\Policies\SectionPolicy;
@@ -389,6 +391,7 @@ class CeliosServiceProvider extends ServiceProvider
         Gate::policy(Section::class, SectionPolicy::class);
         Gate::policy(Post::class, PostPolicy::class);
         Gate::policy(Page::class, PagePolicy::class);
+        Gate::policy(PageRevision::class, PageRevisionPolicy::class);
         Gate::policy(Category::class, CategoryPolicy::class);
         Gate::policy(Menu::class, MenuPolicy::class);
         Gate::policy(MenuItem::class, MenuItemPolicy::class);
@@ -420,14 +423,36 @@ class CeliosServiceProvider extends ServiceProvider
             return null;
         });
 
-        // 7. Security Event Auditing Subscriber
+        // 7. Security Event Auditing Subscriber & Octane / Request Lifecycle Cleanup
         Event::subscribe(SecurityEventSubscriber::class);
+
+        $resetPerRequestState = static function (): void {
+            Setting::forgetMemo();
+            Brand::clearResolvedInstances();
+        };
+
+        $this->app->terminating($resetPerRequestState);
+
+        if (class_exists('Laravel\\Octane\\Events\\RequestTerminated')) {
+            Event::listen('Laravel\\Octane\\Events\\RequestTerminated', $resetPerRequestState);
+        }
 
         // 8. Security Rate Limiters
         RateLimiter::for('api-login', function (Request $request) {
-            $email = (string) $request->input('email');
+            $rawEmail = $request->input('email');
+            $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
+            $ip = (string) $request->ip();
 
-            return Limit::perMinute(5)->by($request->ip().'|'.strtolower($email));
+            $limits = [
+                Limit::perMinute(5)->by($ip.'|'.$email),
+                Limit::perMinute(20)->by('ip:'.$ip),
+            ];
+
+            if ($email !== '') {
+                $limits[] = Limit::perMinute(10)->by('email:'.$email);
+            }
+
+            return $limits;
         });
 
         RateLimiter::for('form-submissions', function (Request $request) {

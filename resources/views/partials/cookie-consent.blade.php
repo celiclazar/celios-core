@@ -380,12 +380,11 @@
                 getSavedConsent() {
                     try {
                         const name = 'celios_cookie_consent=';
-                        const decodedCookie = decodeURIComponent(document.cookie);
-                        const ca = decodedCookie.split(';');
+                        const ca = document.cookie.split(';');
                         for (let i = 0; i < ca.length; i++) {
-                            let c = ca[i].trim();
+                            const c = ca[i].trim();
                             if (c.indexOf(name) === 0) {
-                                return JSON.parse(c.substring(name.length, c.length));
+                                return JSON.parse(decodeURIComponent(c.substring(name.length)));
                             }
                         }
                         const local = localStorage.getItem('celios_cookie_consent');
@@ -399,6 +398,12 @@
                 },
 
                 saveConsent(prefs) {
+                    const revokedAlreadyLoaded = (
+                        (this.injectedScripts.analytics && !prefs.analytics) ||
+                        (this.injectedScripts.marketing && !prefs.marketing) ||
+                        (this.injectedScripts.functional && !prefs.functional)
+                    );
+
                     const consentData = {
                         necessary: true,
                         analytics: !!prefs.analytics,
@@ -411,8 +416,9 @@
                     const date = new Date();
                     date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
                     const expires = "expires=" + date.toUTCString();
+                    const secureAttr = window.location.protocol === 'https:' ? ';Secure' : '';
 
-                    document.cookie = "celios_cookie_consent=" + encodeURIComponent(JSON.stringify(consentData)) + ";" + expires + ";path=/;SameSite=Lax";
+                    document.cookie = "celios_cookie_consent=" + encodeURIComponent(JSON.stringify(consentData)) + ";" + expires + ";path=/;SameSite=Lax" + secureAttr;
                     try {
                         localStorage.setItem('celios_cookie_consent', JSON.stringify(consentData));
                     } catch (e) {}
@@ -425,6 +431,12 @@
                     setTimeout(() => {
                         this.showToast = false;
                     }, 3500);
+
+                    if (revokedAlreadyLoaded) {
+                        // Reload page cleanly so previously injected third-party trackers stop executing
+                        window.location.reload();
+                        return;
+                    }
 
                     this.executeConsentScripts();
 

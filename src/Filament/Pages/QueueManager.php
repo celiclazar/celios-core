@@ -41,7 +41,12 @@ class QueueManager extends Page
 
     public function refreshStats(): void
     {
-        $this->stats = app(QueueInspectorManager::class)->getStats();
+        try {
+            $this->stats = app(QueueInspectorManager::class)->getStats();
+        } catch (\Throwable $e) {
+            report($e);
+            $this->stats = [];
+        }
     }
 
     public function setTab(string $tab): void
@@ -111,14 +116,23 @@ class QueueManager extends Page
                 ->modalHeading('Restart Queue Workers')
                 ->modalDescription('This broadcasts a restart signal (SIGTERM) instructing active queue workers to gracefully finish their current job and terminate. Your process supervisor (e.g. systemd/supervisor) will automatically restart them.')
                 ->action(function () {
-                    Artisan::call('queue:restart');
-                    $this->refreshStats();
+                    try {
+                        Artisan::call('queue:restart');
+                        $this->refreshStats();
 
-                    Notification::make()
-                        ->title('Worker restart signal sent')
-                        ->body('Workers will restart as soon as their current job completes.')
-                        ->success()
-                        ->send();
+                        Notification::make()
+                            ->title('Worker restart signal sent')
+                            ->body('Workers will restart as soon as their current job completes.')
+                            ->success()
+                            ->send();
+                    } catch (\Throwable $e) {
+                        report($e);
+                        Notification::make()
+                            ->title('Failed to signal queue workers')
+                            ->body($e->getMessage())
+                            ->danger()
+                            ->send();
+                    }
                 }),
         ];
 

@@ -6,6 +6,7 @@ use Celios\Core\Enums\PageType;
 use Celios\Core\Http\Controllers\Controller;
 use Celios\Core\Http\Resources\V1\PageResource;
 use Celios\Core\Http\Resources\V1\PageRevisionResource;
+use Celios\Core\Models\CmsSlug;
 use Celios\Core\Models\Page;
 use Celios\Core\Models\PageRevision;
 use Illuminate\Http\JsonResponse;
@@ -72,16 +73,27 @@ class PageController extends Controller
     public function show(string $slug): PageResource
     {
         $locale = app()->getLocale();
+        $defaultLocale = config('locales.default', 'sr');
 
-        $page = Page::query()
-            ->where('is_visible', true)
-            ->where(function ($query) use ($slug, $locale) {
-                $query->where("slug->{$locale}", $slug)
-                    ->orWhere('slug', $slug)
-                    ->orWhere('type', $slug)
-                    ->orWhere('id', is_numeric($slug) ? (int) $slug : 0);
-            })
-            ->firstOrFail();
+        $indexed = CmsSlug::resolveModelId(Page::class, $slug, $locale, [$defaultLocale]);
+        $page = $indexed !== null
+            ? Page::query()->where('is_visible', true)->whereKey($indexed['id'])->first()
+            : null;
+
+        if (! $page) {
+            $page = Page::query()
+                ->where('is_visible', true)
+                ->where(function ($query) use ($slug, $locale, $defaultLocale) {
+                    $query->where("slug->{$locale}", $slug)
+                        ->orWhere("slug->{$defaultLocale}", $slug)
+                        ->orWhere('type', $slug);
+
+                    if (ctype_digit($slug)) {
+                        $query->orWhere('id', (int) $slug);
+                    }
+                })
+                ->firstOrFail();
+        }
 
         return new PageResource($page);
     }

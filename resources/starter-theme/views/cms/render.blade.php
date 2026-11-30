@@ -16,9 +16,15 @@
 
     <title>{{ $page->getTranslation('title', app()->getLocale()) }} - {{ current_brand()?->name ?? 'Celios' }}</title>
 
+    @php
+        $activeTheme = app(\Celios\Core\Services\ThemeManager::class)->getActiveTheme();
+        $themeCssUrl = $activeTheme?->getAssetUrl('css/theme.css') ?: asset('themes/starter-theme/assets/css/theme.css');
+        $themeJsUrl = $activeTheme?->getAssetUrl('js/theme.js') ?: asset('themes/starter-theme/assets/js/theme.js');
+        $blockModuleMap = \Celios\Core\Services\ModuleManager::getBlockModuleMap();
+    @endphp
     {{-- Global Styles & Fonts --}}
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <link rel="stylesheet" href="{{ asset('themes/starter-theme/assets/css/theme.css') }}">
+    <link rel="stylesheet" href="{{ $themeCssUrl }}">
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js" @nonce></script>
 </head>
 <body class="bg-surface font-body-md text-body-md text-on-surface antialiased min-h-screen flex flex-col">
@@ -30,18 +36,25 @@
     <main class="w-full flex-1 flex flex-col">
         @if(!empty($content) && is_array($content))
             @foreach($content as $block)
-                @includeIf('components.blocks.' . $block['type'], ['data' => $block['data']])
+                @php
+                    $bType = $block['type'] ?? '';
+                    $requiredModule = $blockModuleMap[$bType] ?? null;
+                @endphp
+                @if(!$requiredModule || module_enabled($requiredModule))
+                    @includeIf('components.blocks.' . $bType, ['data' => $block['data'] ?? []])
+                @endif
             @endforeach
         @else
             <div class="py-24 text-center">
-                <p class="text-on-surface-variant font-medium">Page has no content blocks yet.</p>
+                <p class="text-on-surface-variant font-medium">{{ __('fields.no_previous_data') }}</p>
             </div>
         @endif
     </main>
 
-    {{-- Theme Footer --}}
+    {{-- Theme Footer & Cookie Consent --}}
     @include('partials.footer')
+    @includeIf('partials.cookie-consent')
 
-    <script src="{{ asset('themes/starter-theme/assets/js/theme.js') }}" @nonce></script>
+    <script src="{{ $themeJsUrl }}" @nonce></script>
 </body>
 </html>

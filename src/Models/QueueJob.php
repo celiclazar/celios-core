@@ -10,13 +10,17 @@ class QueueJob extends Model
 
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $guarded = ['*'];
+
+    protected $hidden = [
+        'payload',
+    ];
 
     protected $casts = [
         'attempts' => 'integer',
-        'reserved_at' => 'datetime',
-        'available_at' => 'datetime',
-        'created_at' => 'datetime',
+        'reserved_at' => 'timestamp',
+        'available_at' => 'timestamp',
+        'created_at' => 'timestamp',
     ];
 
     /**

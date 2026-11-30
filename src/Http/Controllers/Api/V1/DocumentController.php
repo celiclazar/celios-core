@@ -26,22 +26,24 @@ class DocumentController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $locale = app()->getLocale();
-        $search = $request->input('search');
-        $categorySlug = $request->input('category');
+        $rawSearch = $request->input('search');
+        $search = is_string($rawSearch) ? trim($rawSearch) : null;
+        $rawCategory = $request->input('category');
+        $categorySlug = is_string($rawCategory) ? trim($rawCategory) : null;
         $perPage = min(max($request->integer('per_page', 12), 1), 50);
 
         $query = Document::query()
             ->published()
             ->visibleToUser($request->user('sanctum'))
             ->with('category')
-            ->when($search, function ($q, $search) use ($locale) {
+            ->when($search !== null && $search !== '', function ($q) use ($search, $locale) {
                 $q->where(function ($sub) use ($search, $locale) {
                     $sub->where("title->{$locale}", 'like', "%{$search}%")
                         ->orWhere("description->{$locale}", 'like', "%{$search}%")
                         ->orWhere('file_name', 'like', "%{$search}%");
                 });
             })
-            ->when($categorySlug, function ($q, $categorySlug) use ($locale) {
+            ->when($categorySlug !== null && $categorySlug !== '', function ($q) use ($categorySlug, $locale) {
                 $q->whereHas('category', function ($sub) use ($categorySlug, $locale) {
                     $sub->where("slug->{$locale}", $categorySlug);
                 });
@@ -107,9 +109,11 @@ class DocumentController extends Controller
             'downloaded_at' => now(),
         ]);
 
-        $fileName = $document->file_name ?: basename($document->file_path);
+        $fileName = sanitize_header_filename($document->file_name ?: basename($document->file_path));
 
-        return $disk->download($document->file_path, $fileName);
+        return $disk->download($document->file_path, $fileName, [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /**

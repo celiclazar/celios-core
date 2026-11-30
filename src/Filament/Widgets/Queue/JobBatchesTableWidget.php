@@ -85,7 +85,7 @@ class JobBatchesTableWidget extends TableWidget
                         if ($batch) {
                             $batch->cancel();
                         } else {
-                            $record->update(['cancelled_at' => now()]);
+                            $record->update(['cancelled_at' => now()->getTimestamp()]);
                         }
 
                         Notification::make()

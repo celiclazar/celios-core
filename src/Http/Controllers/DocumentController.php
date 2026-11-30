@@ -21,7 +21,8 @@ class DocumentController extends Controller
             ->active()
             ->public()
             ->root()
-            ->with(['children' => fn ($q) => $q->active()->public()])
+            ->with(['children' => fn ($q) => $q->active()->public()->withCount(['documents' => fn ($d) => $d->published()])])
+            ->withCount(['documents' => fn ($q) => $q->published()])
             ->orderBy('order')
             ->get();
 
@@ -30,7 +31,8 @@ class DocumentController extends Controller
             ->visibleToUser(auth()->user())
             ->with('category');
 
-        $search = $request->input('search');
+        $rawSearch = $request->input('search');
+        $search = is_string($rawSearch) ? trim($rawSearch) : null;
         if (filled($search)) {
             $query->where(function ($q) use ($search, $locale) {
                 $q->where("title->{$locale}", 'like', "%{$search}%")
@@ -83,12 +85,14 @@ class DocumentController extends Controller
             ->active()
             ->public()
             ->root()
-            ->with(['children' => fn ($q) => $q->active()->public()])
+            ->with(['children' => fn ($q) => $q->active()->public()->withCount(['documents' => fn ($d) => $d->published()])])
+            ->withCount(['documents' => fn ($q) => $q->published()])
             ->orderBy('order')
             ->get();
 
-        // Include child category IDs if any
-        $categoryIds = array_merge([$category->id], $category->children->pluck('id')->toArray());
+        // Include only active child category IDs
+        $activeChildIds = $category->children()->active()->pluck('id')->toArray();
+        $categoryIds = array_merge([$category->id], $activeChildIds);
 
         $documents = Document::query()
             ->published()
@@ -301,10 +305,21 @@ class DocumentController extends Controller
             ]);
         }
 
-        return $disk->response($path, $fileName, [
-            'Content-Disposition' => 'inline; filename="'.$fileName.'"',
+        $asciiName = preg_replace('/[^\x20-\x7E]/', '_', $fileName) ?: 'download';
+        $disposition = $asciiName === $fileName
+            ? "inline; filename=\"{$asciiName}\""
+            : "inline; filename=\"{$asciiName}\"; filename*=UTF-8''".rawurlencode($fileName);
+        $isPdf = is_string($mime) && strtolower(trim(explode(';', $mime)[0])) === 'application/pdf';
+
+        // Chrome's built-in PDF viewer refuses to render under CSP `sandbox`, so use object-src 'self' for PDFs
+        $csp = $isPdf
+            ? "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'"
+            : "default-src 'none'; sandbox";
+
+        return $disk->response($path, $asciiName, [
+            'Content-Disposition' => $disposition,
             'X-Content-Type-Options' => 'nosniff',
-            'Content-Security-Policy' => "default-src 'none'; sandbox",
+            'Content-Security-Policy' => $csp,
         ]);
     }
 

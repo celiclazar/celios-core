@@ -48,4 +48,5 @@ return [
     'button_block_title' => 'Dugme / Link (Button)',
     'custom_section_title' => 'Sekcija / Prilagođeni raspored',
     'section_reference_title' => 'Sekcija iz biblioteke',
+    'view_details' => 'Prikaži detalje',
 ];

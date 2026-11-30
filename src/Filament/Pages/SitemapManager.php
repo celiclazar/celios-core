@@ -38,8 +38,13 @@ class SitemapManager extends Page implements HasTable
 
     public function loadStats(?SitemapGenerator $generator = null): void
     {
-        $generator = $generator ?: app(SitemapGenerator::class);
-        $this->stats = $generator->getStats();
+        try {
+            $generator = $generator ?: app(SitemapGenerator::class);
+            $this->stats = $generator->getStats();
+        } catch (\Throwable $e) {
+            report($e);
+            $this->stats = [];
+        }
     }
 
     protected function getHeaderActions(): array
@@ -50,14 +55,23 @@ class SitemapManager extends Page implements HasTable
                 ->icon('heroicon-o-arrow-path')
                 ->color('primary')
                 ->action(function (SitemapGenerator $generator) {
-                    $generator->writeToFile();
-                    $this->loadStats($generator);
+                    try {
+                        $generator->writeToFile();
+                        $this->loadStats($generator);
 
-                    Notification::make()
-                        ->title('Sitemap regenerated successfully!')
-                        ->body("Indexed {$this->stats['total_urls']} URLs to {$this->stats['static_path']}")
-                        ->success()
-                        ->send();
+                        Notification::make()
+                            ->title('Sitemap regenerated successfully!')
+                            ->body("Indexed {$this->stats['total_urls']} URLs to {$this->stats['static_path']}")
+                            ->success()
+                            ->send();
+                    } catch (\Throwable $e) {
+                        report($e);
+                        Notification::make()
+                            ->title('Failed to regenerate sitemap')
+                            ->body($e->getMessage())
+                            ->danger()
+                            ->send();
+                    }
                 }),
 
             Action::make('clearCache')

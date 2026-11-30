@@ -94,7 +94,7 @@ class Post extends Model
     {
         $locale = app()->getLocale();
         $text = strip_tags($this->getTranslation('body', $locale, false) ?: '');
-        $wordCount = str_word_count($text);
+        $wordCount = (int) preg_match_all('/[\p{L}\p{N}]+/u', $text);
 
         return max(1, (int) ceil($wordCount / 200));
     }

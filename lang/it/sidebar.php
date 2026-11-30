@@ -39,6 +39,7 @@ return [
     'post_single' => 'Articolo',
     'posts' => 'Articoli',
     'sitemap_manager' => 'Mappa del sito',
+    'queue_manager' => 'Code',
     'system' => 'Sistema',
     'user_single' => 'Utente',
     'users' => 'Utenti',
