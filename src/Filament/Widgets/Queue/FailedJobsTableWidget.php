@@ -5,6 +5,7 @@ namespace Celios\Core\Filament\Widgets\Queue;
 use Celios\Core\Filament\Traits\HasWidgetToggle;
 use Celios\Core\Models\FailedJob;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
@@ -128,7 +129,7 @@ class FailedJobsTableWidget extends TableWidget
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    Action::make('bulkRetry')
+                    BulkAction::make('bulkRetry')
                         ->label('Retry Selected')
                         ->icon('heroicon-o-arrow-path')
                         ->action(function (Collection $records) {
@@ -140,7 +141,7 @@ class FailedJobsTableWidget extends TableWidget
                                 ->send();
                         }),
 
-                    Action::make('bulkForget')
+                    BulkAction::make('bulkForget')
                         ->label('Forget Selected')
                         ->icon('heroicon-o-trash')
                         ->color('danger')

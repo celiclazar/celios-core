@@ -24,7 +24,8 @@ class NewsletterCampaignMail extends Mailable
         public string $unsubscribeUrl,
         public ?string $trackingUrl,
         public string $fromEmail,
-        public string $fromName
+        public string $fromName,
+        public ?string $rfcUnsubscribeUrl = null
     ) {
         $this->locale($subscriber->locale ?: config('locales.default', 'sr'));
     }
@@ -39,9 +40,11 @@ class NewsletterCampaignMail extends Mailable
 
     public function headers(): Headers
     {
+        $listUnsubscribeTarget = $this->rfcUnsubscribeUrl ?: $this->unsubscribeUrl;
+
         return new Headers(
             text: [
-                'List-Unsubscribe' => "<{$this->unsubscribeUrl}>",
+                'List-Unsubscribe' => "<{$listUnsubscribeTarget}>",
                 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
             ],
         );

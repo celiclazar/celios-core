@@ -31,11 +31,13 @@ class FormSubmissionController extends Controller
             App::setLocale($locale);
         }
 
-        // 2. Find Active Form
+        // 2. Find Active Form (avoid passing non-numeric slugs into integer `id` column on PostgreSQL)
         $form = Form::where('is_active', true)
             ->where(function ($query) use ($targetSlug) {
-                $query->where('slug', $targetSlug)
-                    ->orWhere('id', $targetSlug);
+                $query->where('slug', $targetSlug);
+                if (is_string($targetSlug) && ctype_digit($targetSlug)) {
+                    $query->orWhere('id', (int) $targetSlug);
+                }
             })
             ->first();
 

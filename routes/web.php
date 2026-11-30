@@ -1,7 +1,6 @@
 <?php
 
 use Celios\Core\Http\Controllers\BlogController;
-use Celios\Core\Http\Controllers\CmsPageController;
 use Celios\Core\Http\Controllers\DocumentController;
 use Celios\Core\Http\Controllers\FormSubmissionController;
 use Celios\Core\Http\Controllers\NewsletterController;
@@ -194,12 +193,3 @@ Route::middleware('web')->group(function () {
     Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])
         ->name('auth.social.callback');
 });
-
-// ==========================================
-// 8. CMS PAGES & FALLBACK
-// ==========================================
-Route::get('/', [CmsPageController::class, 'home'])->name('cms.home');
-Route::get('/{locale}/{slug?}', [CmsPageController::class, 'render'])
-    ->where('locale', $localePattern)
-    ->name('cms.page.localized');
-Route::fallback([CmsPageController::class, 'fallback'])->name('cms.page');

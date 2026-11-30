@@ -14,6 +14,11 @@
         $btnText = $form->getTranslation('submit_button_text', $locale, true) ?: __('forms.submit');
         $fields = $form->fields ?? [];
         $submitUrl = url('/' . $locale . '/forms/' . $form->slug . '/submit');
+
+        $captchaService = app(\Celios\Core\Services\Security\CaptchaService::class);
+        $captchaEnabled = $captchaService->isEnabled();
+        $captchaDriver = $captchaService->getDriver();
+        $captchaSiteKey = $captchaService->getSiteKey();
     @endphp
 
     <section class="py-space-8 sm:py-space-12 max-w-max-content-width mx-auto px-gutter-md sm:px-gutter-lg w-full" id="form-{{ $form->slug }}">
@@ -79,6 +84,12 @@
                             this.errorMessage = this.fallbackError;
                         } finally {
                             this.isSubmitting = false;
+                            if (window.turnstile) {
+                                try { window.turnstile.reset(); } catch (_) {}
+                            }
+                            if (window.grecaptcha) {
+                                try { window.grecaptcha.reset(); } catch (_) {}
+                            }
                         }
                     }
                 }"
@@ -262,6 +273,26 @@
                             </div>
                         @endforeach
                     </div>
+
+                    @if($captchaEnabled && filled($captchaSiteKey))
+                        <div class="mt-6">
+                            @if($captchaDriver === 'turnstile')
+                                <div class="cf-turnstile" data-sitekey="{{ $captchaSiteKey }}"></div>
+                                @once
+                                    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer @nonce></script>
+                                @endonce
+                            @elseif($captchaDriver === 'recaptcha')
+                                <div class="g-recaptcha" data-sitekey="{{ $captchaSiteKey }}"></div>
+                                @once
+                                    <script src="https://www.google.com/recaptcha/api.js" async defer @nonce></script>
+                                @endonce
+                            @endif
+
+                            <template x-if="errors.captcha">
+                                <p class="mt-1.5 text-xs text-error font-medium" x-text="errors.captcha[0]"></p>
+                            </template>
+                        </div>
+                    @endif
 
                     <div class="mt-8 flex justify-stretch sm:justify-end">
                         <button

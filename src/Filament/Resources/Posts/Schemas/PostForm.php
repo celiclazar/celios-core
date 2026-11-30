@@ -60,6 +60,9 @@ class PostForm
 
                                                 RichEditor::make("body.{$lang}")
                                                     ->label(__('blog.body').' ('.strtoupper($lang).')')
+                                                    ->fileAttachmentsDisk('public')
+                                                    ->fileAttachmentsDirectory('blog/attachments')
+                                                    ->fileAttachmentsVisibility('public')
                                                     ->toolbarButtons([
                                                         'attachFiles',
                                                         'blockquote',

@@ -52,23 +52,27 @@ class UpdateCeliosCommand extends Command
         }
 
         $failed = false;
+        $dirtyState = false;
 
         try {
-            // 1. Optional Git Pull
+            // 1. Optional Git Pull (fast-forward only so production never creates unintended merge commits)
             if ($shouldGitPull) {
                 $ok = false;
-                $this->components->task('Pulling latest changes from Git', function () use (&$ok) {
-                    $ok = $this->runShellCommand('git pull');
+                $this->components->task('Pulling latest changes from Git (fast-forward only)', function () use (&$ok) {
+                    $ok = $this->runShellCommand('git pull --ff-only');
 
                     return $ok;
                 });
 
                 if (! $ok) {
+                    $failed = true;
+
                     return Command::FAILURE;
                 }
             }
 
             // 2. Composer Update or Install
+            $dirtyState = true;
             $composerOk = false;
             if ($useLock) {
                 $composerCmd = $isProduction
@@ -89,6 +93,8 @@ class UpdateCeliosCommand extends Command
             }
 
             if (! $composerOk) {
+                $failed = true;
+
                 return Command::FAILURE;
             }
 
@@ -126,6 +132,7 @@ class UpdateCeliosCommand extends Command
                 $this->line($assetsOutput);
             }
             if (! $assetsResult->successful()) {
+                $failed = true;
                 $this->components->error('Celios asset synchronization failed.');
 
                 return Command::FAILURE;
@@ -140,35 +147,81 @@ class UpdateCeliosCommand extends Command
             });
             if (! $migrateOk) {
                 $failed = true;
+
+                return Command::FAILURE;
             }
 
             // 6. Clear Laravel & Filament Caches (prevents stale Filament resource errors)
-            $this->components->task('Clearing Laravel and Filament caches', function () {
-                return $this->runArtisan(['optimize:clear'])
+            $clearOk = false;
+            $this->components->task('Clearing Laravel and Filament caches', function () use (&$clearOk) {
+                $clearOk = $this->runArtisan(['optimize:clear'])
                     && $this->runArtisan(['filament:optimize-clear']);
+
+                return $clearOk;
             });
+            if (! $clearOk) {
+                $failed = true;
+            }
 
             // 7. Optional Production Optimization
-            if ($shouldOptimize) {
-                $this->components->task('Optimizing Laravel and Filament for production', function () {
-                    return $this->runArtisan(['optimize'])
+            if ($shouldOptimize && ! $failed) {
+                $optOk = false;
+                $this->components->task('Optimizing Laravel and Filament for production', function () use (&$optOk) {
+                    $optOk = $this->runArtisan(['optimize'])
                         && $this->runArtisan(['filament:optimize'])
                         && $this->runArtisan(['queue:restart']);
+
+                    return $optOk;
                 });
+                if (! $optOk) {
+                    $failed = true;
+                }
             }
 
             // 8. Detect legacy hardcoded theme config in host AdminPanelProvider
             $this->checkLegacyAdminPanelProvider();
 
-            // 9. Optional Git Commit & Push (for starter / local repos)
+            // 9. Optional Git Commit & Push (stage only known Celios lockfile/asset entrypoints, never broad config/ or resources/)
             if ($shouldCommit && ! $failed) {
-                $this->components->task('Committing and pushing updated lockfile & resources to Git', function () {
-                    return $this->runShellCommand('git add composer.lock config/ resources/ && (git diff --cached --quiet || (git commit -m "chore(deps): update celios packages" && git push))');
+                $commitOk = false;
+                $this->components->task('Committing and pushing updated lockfile & Celios assets to Git', function () use (&$commitOk) {
+                    $stageTargets = ['composer.lock'];
+                    foreach ([
+                        'resources/css/celios-admin.css',
+                        'resources/css/celios-frontend.css',
+                        'resources/css/filament/admin/theme.css',
+                    ] as $candidate) {
+                        if (File::exists(base_path($candidate))) {
+                            $stageTargets[] = $candidate;
+                        }
+                    }
+
+                    $escapedTargets = implode(' ', array_map('escapeshellarg', $stageTargets));
+                    $commitOk = $this->runShellCommand(
+                        "git add -- {$escapedTargets} && (git diff --cached --quiet || (git commit -m \"chore(deps): update celios packages\" && git push))"
+                    );
+
+                    return $commitOk;
                 });
+                if (! $commitOk) {
+                    $failed = true;
+                }
             }
+        } catch (\Throwable $e) {
+            $failed = true;
+            $this->components->error('Unexpected failure during update: '.$e->getMessage());
+
+            return Command::FAILURE;
         } finally {
             if ($isProduction) {
-                $this->call('up');
+                if ($failed && $dirtyState) {
+                    $this->components->error(
+                        'Application kept in maintenance mode because deployment failed after modifying code/schema. '
+                        .'Resolve the error and run `php artisan up` manually.'
+                    );
+                } else {
+                    $this->call('up');
+                }
             }
         }
 

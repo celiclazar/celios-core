@@ -52,41 +52,53 @@ class ModuleManager
      */
     public static function getActiveModules(): array
     {
-        $resolver = static function (): array {
-            try {
-                $setting = Setting::where('key', 'active_modules')->first();
-
-                if ($setting && ! empty($setting->value)) {
-                    $decoded = is_array($setting->value)
-                        ? $setting->value
-                        : json_decode($setting->value, true);
-
-                    if (is_array($decoded)) {
-                        return $decoded;
-                    }
-                }
-            } catch (\Throwable $e) {
-                // In early migrations or tests before table exists, fallback safely
+        try {
+            $cached = Cache::get('cms_active_modules');
+            if (is_array($cached)) {
+                return $cached;
             }
+        } catch (\Throwable $e) {
+            // Fall through to DB lookup
+        }
 
-            // Fallback default: use configured default_plan or unlock all modules (enterprise)
+        $dbAvailable = true;
+        $resolved = null;
+
+        try {
+            $setting = Setting::where('key', 'active_modules')->first();
+
+            if ($setting && ! empty($setting->value)) {
+                $decoded = is_array($setting->value)
+                    ? $setting->value
+                    : json_decode($setting->value, true);
+
+                if (is_array($decoded)) {
+                    $resolved = $decoded;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Transient DB failure: NEVER cache fallback permanently
+            $dbAvailable = false;
+        }
+
+        if ($resolved === null) {
             $defaultPlan = (string) config('modules.default_plan', 'enterprise');
             $planModules = config("modules.plans.{$defaultPlan}.modules");
 
-            if ($planModules !== null) {
-                return $planModules;
-            }
-
-            return array_keys(self::getAllModules());
-        };
-
-        try {
-            $cached = Cache::rememberForever('cms_active_modules', $resolver);
-
-            return is_array($cached) ? $cached : $resolver();
-        } catch (\Throwable $e) {
-            return $resolver();
+            $resolved = $planModules !== null
+                ? $planModules
+                : array_keys(self::getAllModules());
         }
+
+        if ($dbAvailable) {
+            try {
+                Cache::forever('cms_active_modules', $resolved);
+            } catch (\Throwable $e) {
+                // Ignore cache write failure
+            }
+        }
+
+        return $resolved;
     }
 
     /**

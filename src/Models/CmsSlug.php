@@ -10,6 +10,8 @@ class CmsSlug extends Model
 {
     protected $table = 'cms_slugs';
 
+    protected static ?bool $slugTableExists = null;
+
     protected $fillable = [
         'sluggable_type',
         'sluggable_id',
@@ -17,25 +19,46 @@ class CmsSlug extends Model
         'slug',
     ];
 
+    protected static function hasSlugTable(): bool
+    {
+        if (static::$slugTableExists === true) {
+            return true;
+        }
+
+        try {
+            $exists = Schema::hasTable('cms_slugs');
+            if ($exists) {
+                static::$slugTableExists = true;
+            }
+
+            return $exists;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    public static function resetTableExistsCache(): void
+    {
+        static::$slugTableExists = null;
+    }
+
     /**
-     * Synchronize localized slug entries for a model into the indexed lookup table.
+     * Synchronize localized slug entries for a model into the indexed lookup table atomically.
      *
      * @param  array<string, mixed>  $translations
      */
     public static function syncFor(Model $model, array $translations): void
     {
         try {
-            if (! Schema::hasTable('cms_slugs')) {
+            if (! static::hasSlugTable()) {
                 return;
             }
 
             $type = $model::class;
             $id = $model->getKey();
+            $now = now();
 
-            static::where('sluggable_type', $type)
-                ->where('sluggable_id', $id)
-                ->delete();
-
+            $rows = [];
             foreach ($translations as $locale => $slug) {
                 $cleanLocale = trim((string) $locale);
                 $cleanSlug = ltrim(trim((string) $slug), '/');
@@ -44,20 +67,27 @@ class CmsSlug extends Model
                     continue;
                 }
 
-                $exists = static::where('sluggable_type', $type)
-                    ->where('locale', $cleanLocale)
-                    ->where('slug', $cleanSlug)
-                    ->exists();
-
-                if (! $exists) {
-                    static::create([
-                        'sluggable_type' => $type,
-                        'sluggable_id' => $id,
-                        'locale' => $cleanLocale,
-                        'slug' => $cleanSlug,
-                    ]);
-                }
+                $rows[] = [
+                    'sluggable_type' => $type,
+                    'sluggable_id' => $id,
+                    'locale' => $cleanLocale,
+                    'slug' => $cleanSlug,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
             }
+
+            DB::transaction(function () use ($type, $id, $rows): void {
+                DB::table('cms_slugs')
+                    ->where('sluggable_type', $type)
+                    ->where('sluggable_id', $id)
+                    ->delete();
+
+                if ($rows !== []) {
+                    // insertOrIgnore avoids unique constraint exceptions that poison PostgreSQL transactions
+                    DB::table('cms_slugs')->insertOrIgnore($rows);
+                }
+            });
         } catch (\Throwable) {
             // Never block model writes if cms_slugs table is unavailable during early migrations
         }
@@ -66,7 +96,7 @@ class CmsSlug extends Model
     public static function removeFor(Model $model): void
     {
         try {
-            if (! Schema::hasTable('cms_slugs')) {
+            if (! static::hasSlugTable()) {
                 return;
             }
 
@@ -91,7 +121,7 @@ class CmsSlug extends Model
         array $fallbackLocales = []
     ): ?array {
         try {
-            if (! Schema::hasTable('cms_slugs')) {
+            if (! static::hasSlugTable()) {
                 return null;
             }
 

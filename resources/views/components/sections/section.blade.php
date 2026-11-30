@@ -135,9 +135,17 @@
                                     $reqMod = $blockModuleMap[$bType] ?? null;
                                 @endphp
                                 @if(!$reqMod || module_enabled($reqMod))
+                                    @php
+                                        $currentVisited = isset($visitedSections) && is_array($visitedSections)
+                                            ? $visitedSections
+                                            : (isset($section) && $section instanceof \Celios\Core\Models\Section ? [(int) $section->id] : []);
+                                        $currentDepth = isset($sectionDepth) ? (int) $sectionDepth : 0;
+                                    @endphp
                                     @includeIf('components.blocks.' . $bType, [
                                         'data' => $bData,
                                         'inSection' => true,
+                                        'visitedSections' => $currentVisited,
+                                        'sectionDepth' => $currentDepth,
                                     ])
                                 @endif
                             @endforeach

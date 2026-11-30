@@ -13,6 +13,24 @@ use Illuminate\Support\Str;
 
 class SitemapGenerator
 {
+    public function cacheVersion(): int
+    {
+        try {
+            return max(1, (int) Cache::get('sitemap_xml_cache_version', 1));
+        } catch (\Throwable) {
+            return 1;
+        }
+    }
+
+    public function resolveCacheKey(): string
+    {
+        $baseKey = (string) config('sitemap.cache_key', 'sitemap_xml_cache');
+        $version = $this->cacheVersion();
+        $hostHash = md5(strtolower(rtrim((string) url('/'), '/')));
+
+        return "{$baseKey}_v{$version}_{$hostHash}";
+    }
+
     /**
      * Generate or fetch the cached XML sitemap.
      */
@@ -22,12 +40,13 @@ class SitemapGenerator
             return $this->buildEmptyXml();
         }
 
-        $cacheKey = config('sitemap.cache_key', 'sitemap_xml_cache');
         $cacheTtl = config('sitemap.cache_ttl', 86400);
 
         if ($forceRefresh) {
             $this->clearCache();
         }
+
+        $cacheKey = $this->resolveCacheKey();
 
         if ($cacheTtl <= 0) {
             return $this->buildXml();
@@ -45,19 +64,25 @@ class SitemapGenerator
     }
 
     /**
-     * Clear the cached sitemap XML.
+     * Clear the cached sitemap XML across all brands/hosts via version bump.
      */
     public function clearCache(): void
     {
         try {
-            Cache::forget(config('sitemap.cache_key', 'sitemap_xml_cache'));
+            $current = $this->cacheVersion();
+            if (! Cache::add('sitemap_xml_cache_version', 2, 315360000)) {
+                if (Cache::increment('sitemap_xml_cache_version') === false) {
+                    Cache::forever('sitemap_xml_cache_version', $current + 1);
+                }
+            }
+            Cache::forget((string) config('sitemap.cache_key', 'sitemap_xml_cache'));
         } catch (\Throwable $e) {
             // Ignore cache failure
         }
     }
 
     /**
-     * Write the sitemap to a static XML file (e.g. public/sitemap.xml).
+     * Atomically write the sitemap to a static XML file (e.g. public/sitemap.xml).
      */
     public function writeToFile(?string $filePath = null): string
     {
@@ -69,7 +94,12 @@ class SitemapGenerator
         }
 
         $xml = $this->generateXml(forceRefresh: true);
-        File::put($path, $xml);
+        $tmpPath = $path.'.'.uniqid('tmp_', true);
+        File::put($tmpPath, $xml);
+        if (! @rename($tmpPath, $path)) {
+            @unlink($tmpPath);
+            File::put($path, $xml);
+        }
 
         return $path;
     }
@@ -533,7 +563,7 @@ class SitemapGenerator
         $isCached = false;
 
         try {
-            $isCached = Cache::has(config('sitemap.cache_key', 'sitemap_xml_cache'));
+            $isCached = Cache::has($this->resolveCacheKey());
         } catch (\Throwable $e) {
             $isCached = false;
         }

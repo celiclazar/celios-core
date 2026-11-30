@@ -39,14 +39,10 @@ class CmsPageController extends Controller
             [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug, includeHidden: true);
         } else {
             try {
-                $version = Page::cacheVersion();
-                $brandVersion = Brand::cacheVersion();
-                $cacheKey = 'cms_page_resolve_v'.$version.'_b'.$brandVersion.'_'.md5(($locale ?? '').'_'.($slug ?? ''));
+                $currentBrand = Brand::current();
+                $brandId = $currentBrand !== null ? (int) $currentBrand->id : 0;
+                $cacheKey = static::resolveCacheKey($locale, $slug, $brandId);
                 $cached = Cache::get($cacheKey);
-
-                if ($cached === '__cms_not_found__') {
-                    throw (new ModelNotFoundException)->setModel(Page::class);
-                }
 
                 if (
                     $cached !== null
@@ -60,13 +56,7 @@ class CmsPageController extends Controller
                     $page = (new Page)->newFromBuilder($cached['attributes']);
                     $resolvedLocale = is_string($cached['locale'] ?? null) ? $cached['locale'] : null;
                 } else {
-                    try {
-                        [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
-                    } catch (ModelNotFoundException $notFound) {
-                        // Short negative cache (60s) to blunt 404 bot scans
-                        Cache::put($cacheKey, '__cms_not_found__', 60);
-                        throw $notFound;
-                    }
+                    [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
 
                     Cache::put($cacheKey, [
                         'attributes' => $page->getAttributes(),
@@ -109,6 +99,14 @@ class CmsPageController extends Controller
             'activeRevision' => $activeRevision,
             'isPreview' => $isPreview,
         ]);
+    }
+
+    public static function resolveCacheKey(?string $locale, ?string $slug, int $brandId = 0): string
+    {
+        $version = Page::cacheVersion();
+        $brandVersion = Brand::cacheVersion();
+
+        return 'cms_page_resolve_v'.$version.'_b'.$brandVersion.'_id'.$brandId.'_'.md5(($locale ?? '').'_'.($slug ?? ''));
     }
 
     protected function canPreviewPages(mixed $user): bool

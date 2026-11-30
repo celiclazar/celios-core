@@ -44,17 +44,19 @@ class ModuleServiceProvider extends ServiceProvider
                 continue;
             }
 
-            // 1. Web Routes
-            if (File::exists($modulePath.'/Routes/web.php')) {
-                Route::middleware('web')
-                    ->group($modulePath.'/Routes/web.php');
-            }
+            if (! $this->app->routesAreCached()) {
+                // 1. Web Routes
+                if (File::exists($modulePath.'/Routes/web.php')) {
+                    Route::middleware('web')
+                        ->group($modulePath.'/Routes/web.php');
+                }
 
-            // 2. API Routes
-            if (File::exists($modulePath.'/Routes/api.php')) {
-                Route::middleware('api')
-                    ->prefix('api')
-                    ->group($modulePath.'/Routes/api.php');
+                // 2. API Routes
+                if (File::exists($modulePath.'/Routes/api.php')) {
+                    Route::middleware('api')
+                        ->prefix('api')
+                        ->group($modulePath.'/Routes/api.php');
+                }
             }
 
             // 3. Views

@@ -36,6 +36,24 @@ class Category extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (Category $category) {
+            if ($category->exists && $category->parent_id !== null) {
+                $selfId = (int) $category->getKey();
+                $cursor = (int) $category->parent_id;
+                $visited = [$selfId];
+                $depth = 0;
+
+                while ($cursor > 0 && $depth < 20) {
+                    if (in_array($cursor, $visited, true)) {
+                        throw new \InvalidArgumentException('Circular category hierarchy detected.');
+                    }
+                    $visited[] = $cursor;
+                    $cursor = (int) static::query()->whereKey($cursor)->value('parent_id');
+                    $depth++;
+                }
+            }
+        });
+
         static::saved(function (Category $category) {
             app(MenuResolverService::class)->clearCacheForLinkable($category);
         });
@@ -104,7 +122,10 @@ class Category extends Model
         return $prefixes[$locale] ?? 'categories';
     }
 
-    public function getNestedSlug(?string $locale = null): string
+    /**
+     * @param  array<int, int>  $visited
+     */
+    public function getNestedSlug(?string $locale = null, array $visited = []): string
     {
         $locale = $locale ?? app()->getLocale();
         $slug = $this->getTranslation('slug', $locale, false);
@@ -114,11 +135,16 @@ class Category extends Model
             $slug = $this->getTranslation('slug', $defaultLocale, false);
         }
 
-        if ($this->parent_id) {
+        $selfId = (int) $this->getKey();
+        if ($selfId > 0) {
+            $visited[] = $selfId;
+        }
+
+        if ($this->parent_id && count($visited) < 20 && ! in_array((int) $this->parent_id, $visited, true)) {
             $parent = $this->relationLoaded('parent') ? $this->parent : $this->parent()->first();
-            $parentSlug = $parent?->getNestedSlug($locale);
+            $parentSlug = $parent?->getNestedSlug($locale, $visited);
             if (filled($parentSlug)) {
-                return "{$parentSlug}/".ltrim($slug, '/');
+                return "{$parentSlug}/".ltrim((string) $slug, '/');
             }
         }
 

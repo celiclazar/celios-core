@@ -23,6 +23,8 @@ class SliderBlock
 
                 FileUpload::make('images')
                     ->label(fn () => __('blocks.slider_images'))
+                    ->disk('public')
+                    ->visibility('public')
                     ->multiple()
                     ->reorderable()
                     ->image()

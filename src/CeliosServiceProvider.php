@@ -13,6 +13,7 @@ use Celios\Core\Console\Commands\UpdateCeliosCommand;
 use Celios\Core\Enums\DocumentAccessLevel;
 use Celios\Core\Enums\PageType;
 use Celios\Core\Filament\Traits\HasModuleToggle;
+use Celios\Core\Http\Controllers\CmsPageController;
 use Celios\Core\Http\Middleware\AdminAccess;
 use Celios\Core\Http\Middleware\ApiLocalizationMiddleware;
 use Celios\Core\Http\Middleware\EnsureModuleEnabled;
@@ -283,10 +284,6 @@ class CeliosServiceProvider extends ServiceProvider
         if (is_dir(__DIR__.'/../resources/views')) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'celios');
             $this->app['view']->addLocation(__DIR__.'/../resources/views');
-
-            if (is_dir(__DIR__.'/../resources/views/vendor/filament-panels')) {
-                $this->loadViewsFrom(__DIR__.'/../resources/views/vendor/filament-panels', 'filament-panels');
-            }
         }
 
         // 2b. Boot Active Custom Theme (Prepends Theme View Path to Cascade)
@@ -342,17 +339,43 @@ class CeliosServiceProvider extends ServiceProvider
             Livewire::componentHook(EnsureModuleEnabledHook::class);
         }
 
-        // 4. Load Core API Routes
-        if (file_exists(__DIR__.'/../routes/api.php')) {
-            Route::prefix('api')
-                ->middleware('api')
-                ->group(__DIR__.'/../routes/api.php');
-        }
+        // 4. Load Core API & Web Routes (respect route cache, defer CMS catch-all until after host/module routes)
+        if (! $this->app->routesAreCached()) {
+            if (file_exists(__DIR__.'/../routes/api.php')) {
+                Route::prefix('api')
+                    ->middleware('api')
+                    ->group(__DIR__.'/../routes/api.php');
+            }
 
-        // 5. Load Core Web Routes
-        if (file_exists(__DIR__.'/../routes/web.php')) {
-            Route::middleware('web')
-                ->group(__DIR__.'/../routes/web.php');
+            if (file_exists(__DIR__.'/../routes/web.php')) {
+                Route::middleware('web')
+                    ->group(__DIR__.'/../routes/web.php');
+            }
+
+            $this->app->booted(function (): void {
+                if ($this->app->routesAreCached()) {
+                    return;
+                }
+
+                $configuredLocales = array_keys(config('locales.available', [
+                    'sr' => 'Srpski',
+                    'en' => 'English',
+                    'it' => 'Italiano',
+                ]));
+                $localePattern = implode('|', array_map(
+                    static fn (string $code): string => preg_quote($code, '/'),
+                    array_filter($configuredLocales)
+                )) ?: 'sr|en|it';
+
+                Route::middleware('web')->group(function () use ($localePattern): void {
+                    Route::get('/', [CmsPageController::class, 'home'])->name('cms.home');
+                    Route::get('/{locale}/{slug?}', [CmsPageController::class, 'render'])
+                        ->where('locale', $localePattern)
+                        ->where('slug', '.*')
+                        ->name('cms.page.localized');
+                    Route::fallback([CmsPageController::class, 'fallback'])->name('cms.page');
+                });
+            });
         }
 
         // 6. Superadmin Gate Authorization & Core Policies

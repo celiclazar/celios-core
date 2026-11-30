@@ -14,14 +14,28 @@
             </svg>
         </div>
 
-        <h1 class="text-xl sm:text-2xl font-bold text-on-surface mb-2">{{ __('newsletter.unsubscribed_title') }}</h1>
-        <p class="text-on-surface-variant mb-6 text-sm sm:text-base break-all">
-            {{ __('newsletter.unsubscribed_desc', ['email' => $subscriber->email]) }}
-        </p>
+        @if($confirmed ?? true)
+            <h1 class="text-xl sm:text-2xl font-bold text-on-surface mb-2">{{ __('newsletter.unsubscribed_title') }}</h1>
+            <p class="text-on-surface-variant mb-6 text-sm sm:text-base break-all">
+                {{ __('newsletter.unsubscribed_desc', ['email' => $subscriber->email]) }}
+            </p>
 
-        <a href="{{ url('/') }}" class="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3 bg-primary hover:bg-primary-container text-on-primary font-medium rounded-xl transition duration-200 text-sm sm:text-base shadow-sm">
-            {{ __('newsletter.back_to_home') }}
-        </a>
+            <a href="{{ url('/') }}" class="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3 bg-primary hover:bg-primary-container text-on-primary font-medium rounded-xl transition duration-200 text-sm sm:text-base shadow-sm">
+                {{ __('newsletter.back_to_home') }}
+            </a>
+        @else
+            <h1 class="text-xl sm:text-2xl font-bold text-on-surface mb-2">{{ __('newsletter.unsubscribed_page_title') }}</h1>
+            <p class="text-on-surface-variant mb-6 text-sm sm:text-base break-all">
+                {{ $subscriber->email }}
+            </p>
+
+            <form method="POST" action="{{ $actionUrl ?? url()->current() }}" class="space-y-3">
+                @csrf
+                <button type="submit" class="w-full inline-flex items-center justify-center px-6 py-3 bg-primary hover:bg-primary-container text-on-primary font-medium rounded-xl transition duration-200 text-sm sm:text-base shadow-sm cursor-pointer">
+                    {{ __('newsletter.unsubscribed_page_title') }}
+                </button>
+            </form>
+        @endif
     </div>
 </body>
 </html>

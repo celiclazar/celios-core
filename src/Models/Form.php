@@ -110,6 +110,14 @@ class Form extends Model
                 $form->fields = $updatedFields;
             }
         });
+
+        static::deleting(function (Form $form) {
+            $form->submissions()->select(['id', 'files'])->chunkById(100, function ($submissions): void {
+                foreach ($submissions as $submission) {
+                    $submission->deleteStoredFiles();
+                }
+            });
+        });
     }
 
     /**

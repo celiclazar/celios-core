@@ -4,6 +4,8 @@ namespace Celios\Core\Services\Queue\Drivers;
 
 use Carbon\Carbon;
 use Celios\Core\Services\Queue\Contracts\QueueDriverInspectorInterface;
+use Illuminate\Redis\Connections\Connection;
+use Illuminate\Redis\Connections\PredisConnection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Redis;
 use Throwable;
@@ -29,10 +31,52 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
             $redis = Redis::connection($this->connectionName);
             $pong = $redis->ping();
 
-            return $pong === true || $pong === '+PONG' || $pong === 'PONG';
+            if ($pong === true) {
+                return true;
+            }
+
+            if (is_object($pong) && method_exists($pong, '__toString')) {
+                $pong = (string) $pong;
+            }
+
+            return is_string($pong) && strtoupper(ltrim($pong, '+')) === 'PONG';
         } catch (Throwable) {
             return false;
         }
+    }
+
+    /**
+     * Resolve the Redis key for a queue, adding Cluster hash tags when required.
+     */
+    protected function queueKey(mixed $redis, string $queue): string
+    {
+        $isCluster = is_object($redis) && method_exists($redis, 'isCluster') && $redis->isCluster();
+
+        if ($isCluster && ! Connection::hasHashTag($queue)) {
+            return "queues:{{$queue}}";
+        }
+
+        return "queues:{$queue}";
+    }
+
+    /**
+     * Execute zrangebyscore in a client-agnostic way across PhpRedis and Predis.
+     *
+     * @return array<int|string, mixed>
+     */
+    protected function zrangeByScore(mixed $redis, string $key, int $limit, bool $withScores = false): array
+    {
+        $options = $redis instanceof PredisConnection
+            ? ['limit' => ['offset' => 0, 'count' => $limit]]
+            : ['limit' => [0, $limit]];
+
+        if ($withScores) {
+            $options['withscores'] = true;
+        }
+
+        $result = $redis->zrangebyscore($key, '-inf', '+inf', $options);
+
+        return is_array($result) ? $result : [];
     }
 
     public function getDiagnostics(): array
@@ -60,37 +104,33 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
 
         try {
             $redis = Redis::connection($this->connectionName);
+            $baseKey = $this->queueKey($redis, $queue);
             $jobs = collect();
 
             // 1. Reserved jobs (in flight) from Sorted Set
-            $reservedRaw = $redis->zrangebyscore("queues:{$queue}:reserved", '-inf', '+inf', [
-                'withscores' => true,
-                'limit' => [0, $limit],
-            ]);
+            $reservedRaw = $this->zrangeByScore($redis, "{$baseKey}:reserved", $limit, withScores: true);
 
-            if (is_array($reservedRaw)) {
-                foreach ($reservedRaw as $rawPayload => $score) {
-                    $payload = json_decode((string) $rawPayload, true) ?: [];
-                    $jobs->push($this->formatRedisJob(
-                        id: $payload['id'] ?? md5($rawPayload),
-                        queue: $queue,
-                        payload: $payload,
-                        rawPayload: (string) $rawPayload,
-                        isReserved: true,
-                        reservedAt: (int) $score
-                    ));
-                }
+            foreach ($reservedRaw as $rawPayload => $score) {
+                $payload = json_decode((string) $rawPayload, true) ?: [];
+                $jobs->push($this->formatRedisJob(
+                    id: $payload['id'] ?? md5((string) $rawPayload),
+                    queue: $queue,
+                    payload: $payload,
+                    rawPayload: (string) $rawPayload,
+                    isReserved: true,
+                    reservedAt: (int) $score
+                ));
             }
 
             // 2. Immediate waiting jobs from List
             $remainingLimit = max(0, $limit - $jobs->count());
             if ($remainingLimit > 0) {
-                $rawList = $redis->lrange("queues:{$queue}", 0, $remainingLimit - 1);
+                $rawList = $redis->lrange($baseKey, 0, $remainingLimit - 1);
                 if (is_array($rawList)) {
                     foreach ($rawList as $rawPayload) {
                         $payload = json_decode((string) $rawPayload, true) ?: [];
                         $jobs->push($this->formatRedisJob(
-                            id: $payload['id'] ?? md5($rawPayload),
+                            id: $payload['id'] ?? md5((string) $rawPayload),
                             queue: $queue,
                             payload: $payload,
                             rawPayload: (string) $rawPayload,
@@ -103,23 +143,18 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
             // 3. Delayed jobs from Sorted Set
             $remainingDelayedLimit = max(0, $limit - $jobs->count());
             if ($remainingDelayedLimit > 0) {
-                $delayedRaw = $redis->zrangebyscore("queues:{$queue}:delayed", '-inf', '+inf', [
-                    'withscores' => true,
-                    'limit' => [0, $remainingDelayedLimit],
-                ]);
+                $delayedRaw = $this->zrangeByScore($redis, "{$baseKey}:delayed", $remainingDelayedLimit, withScores: true);
 
-                if (is_array($delayedRaw)) {
-                    foreach ($delayedRaw as $rawPayload => $score) {
-                        $payload = json_decode((string) $rawPayload, true) ?: [];
-                        $jobs->push($this->formatRedisJob(
-                            id: $payload['id'] ?? md5($rawPayload),
-                            queue: $queue,
-                            payload: $payload,
-                            rawPayload: (string) $rawPayload,
-                            isReserved: false,
-                            availableAt: (int) $score
-                        ));
-                    }
+                foreach ($delayedRaw as $rawPayload => $score) {
+                    $payload = json_decode((string) $rawPayload, true) ?: [];
+                    $jobs->push($this->formatRedisJob(
+                        id: $payload['id'] ?? md5((string) $rawPayload),
+                        queue: $queue,
+                        payload: $payload,
+                        rawPayload: (string) $rawPayload,
+                        isReserved: false,
+                        availableAt: (int) $score
+                    ));
                 }
             }
 
@@ -139,14 +174,15 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
 
         try {
             $redis = Redis::connection($this->connectionName);
+            $baseKey = $this->queueKey($redis, $queue);
 
             // Search in active list (bounded scan to prevent Redis stalls / PHP OOM on large queues)
-            $listItems = $redis->lrange("queues:{$queue}", 0, self::MAX_DELETE_SCAN_ITEMS - 1);
+            $listItems = $redis->lrange($baseKey, 0, self::MAX_DELETE_SCAN_ITEMS - 1);
             if (is_array($listItems)) {
                 foreach ($listItems as $item) {
                     $decoded = json_decode((string) $item, true);
                     if (($decoded['id'] ?? null) == $id) {
-                        $redis->lrem("queues:{$queue}", 1, $item);
+                        $redis->lrem($baseKey, 1, $item);
 
                         return true;
                     }
@@ -154,32 +190,24 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
             }
 
             // Search in delayed zset (bounded)
-            $delayedItems = $redis->zrangebyscore("queues:{$queue}:delayed", '-inf', '+inf', [
-                'limit' => [0, self::MAX_DELETE_SCAN_ITEMS],
-            ]);
-            if (is_array($delayedItems)) {
-                foreach ($delayedItems as $item) {
-                    $decoded = json_decode((string) $item, true);
-                    if (($decoded['id'] ?? null) == $id) {
-                        $redis->zrem("queues:{$queue}:delayed", $item);
+            $delayedItems = $this->zrangeByScore($redis, "{$baseKey}:delayed", self::MAX_DELETE_SCAN_ITEMS);
+            foreach ($delayedItems as $item) {
+                $decoded = json_decode((string) $item, true);
+                if (($decoded['id'] ?? null) == $id) {
+                    $redis->zrem("{$baseKey}:delayed", $item);
 
-                        return true;
-                    }
+                    return true;
                 }
             }
 
             // Search in reserved zset (bounded)
-            $reservedItems = $redis->zrangebyscore("queues:{$queue}:reserved", '-inf', '+inf', [
-                'limit' => [0, self::MAX_DELETE_SCAN_ITEMS],
-            ]);
-            if (is_array($reservedItems)) {
-                foreach ($reservedItems as $item) {
-                    $decoded = json_decode((string) $item, true);
-                    if (($decoded['id'] ?? null) == $id) {
-                        $redis->zrem("queues:{$queue}:reserved", $item);
+            $reservedItems = $this->zrangeByScore($redis, "{$baseKey}:reserved", self::MAX_DELETE_SCAN_ITEMS);
+            foreach ($reservedItems as $item) {
+                $decoded = json_decode((string) $item, true);
+                if (($decoded['id'] ?? null) == $id) {
+                    $redis->zrem("{$baseKey}:reserved", $item);
 
-                        return true;
-                    }
+                    return true;
                 }
             }
 
@@ -197,9 +225,10 @@ class RedisQueueInspector implements QueueDriverInspectorInterface
 
         try {
             $redis = Redis::connection($this->connectionName);
-            $size = (int) $redis->llen("queues:{$queue}");
-            $delayed = (int) $redis->zcard("queues:{$queue}:delayed");
-            $reserved = (int) $redis->zcard("queues:{$queue}:reserved");
+            $baseKey = $this->queueKey($redis, $queue);
+            $size = (int) $redis->llen($baseKey);
+            $delayed = (int) $redis->zcard("{$baseKey}:delayed");
+            $reserved = (int) $redis->zcard("{$baseKey}:reserved");
 
             return $size + $delayed + $reserved;
         } catch (Throwable) {

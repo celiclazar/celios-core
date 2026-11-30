@@ -8,6 +8,7 @@ use Celios\Core\Models\DocumentCategory;
 use Celios\Core\Models\DocumentDownloadLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
 class DocumentController extends Controller
@@ -43,9 +44,15 @@ class DocumentController extends Controller
         return view('documents.index', compact('documents', 'categories', 'search', 'locale'));
     }
 
-    public function category(Request $request, string $locale, string $category_slug)
+    public function category(Request $request, ?string $locale = null, ?string $category_slug = null)
     {
+        if ($category_slug === null && $locale !== null) {
+            $category_slug = $locale;
+            $locale = config('locales.default', 'sr');
+        }
+
         $locale = $this->resolveLocale($locale);
+        $category_slug = (string) $category_slug;
 
         $defaultLocale = config('locales.default', 'sr');
         $indexedCat = CmsSlug::resolveModelId(DocumentCategory::class, $category_slug, $locale, [$defaultLocale]);
@@ -123,7 +130,7 @@ class DocumentController extends Controller
         $user = auth()->user();
         if (! $document->canAccess($user)) {
             if (! $user) {
-                return redirect()->guest(route('login'))
+                return redirect()->guest($this->resolveLoginUrl())
                     ->with('error', __('documents.login_to_download'));
             }
             abort(403, __('documents.unauthorized'));
@@ -221,7 +228,7 @@ class DocumentController extends Controller
         $user = auth()->user();
         if (! $document->canAccess($user)) {
             if (! $user) {
-                return redirect()->guest(route('login'))
+                return redirect()->guest($this->resolveLoginUrl())
                     ->with('error', __('documents.login_to_download'));
             }
             abort(403, __('documents.unauthorized'));
@@ -314,5 +321,18 @@ class DocumentController extends Controller
         }
 
         return app()->getLocale();
+    }
+
+    protected function resolveLoginUrl(): string
+    {
+        if (Route::has('login')) {
+            return route('login');
+        }
+
+        if (Route::has('filament.admin.auth.login')) {
+            return route('filament.admin.auth.login');
+        }
+
+        return url('/admin/login');
     }
 }

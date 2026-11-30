@@ -4,27 +4,28 @@ namespace Celios\Core\Services\Newsletter;
 
 use Celios\Core\Support\SecretValue;
 use Illuminate\Contracts\Mail\Mailer;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Mail;
 
 class NewsletterMailerService
 {
     /**
      * Resolve the configured Mailer instance.
+     * Uses Mail::build() for custom SMTP so updated settings take effect immediately
+     * in long-running queue workers and secrets are never leaked into global config().
      */
     public function getMailer(): Mailer
     {
         $mailerType = setting('newsletter_mailer_type', 'app_default');
 
         if ($mailerType === 'custom_smtp') {
-            $host = setting('newsletter_smtp_host', '127.0.0.1');
+            $host = (string) setting('newsletter_smtp_host', '127.0.0.1');
             $port = (int) setting('newsletter_smtp_port', 587);
             $username = setting('newsletter_smtp_username');
             $password = SecretValue::decrypt((string) setting('newsletter_smtp_password', ''));
             $encryption = setting('newsletter_smtp_encryption', 'tls');
             $scheme = ($encryption === 'ssl' || $port === 465) ? 'smtps' : null;
 
-            Config::set('mail.mailers.newsletter_smtp', [
+            return Mail::build([
                 'transport' => 'smtp',
                 'scheme' => $scheme,
                 'host' => $host,
@@ -33,8 +34,6 @@ class NewsletterMailerService
                 'password' => $password,
                 'timeout' => 15,
             ]);
-
-            return Mail::mailer('newsletter_smtp');
         }
 
         if ($mailerType === 'ses' && config('mail.mailers.ses')) {

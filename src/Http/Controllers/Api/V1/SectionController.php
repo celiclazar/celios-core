@@ -79,7 +79,7 @@ class SectionController extends Controller
             'layout' => ['nullable', 'string', 'max:50'],
             'style' => ['nullable', 'array'],
             'header' => ['nullable', 'array'],
-            'columns' => ['nullable', 'array'],
+            'columns' => ['nullable', 'array', $this->noCircularSectionReferencesRule(null)],
             'is_active' => ['boolean'],
         ]);
 
@@ -102,7 +102,7 @@ class SectionController extends Controller
             'layout' => ['nullable', 'string', 'max:50'],
             'style' => ['nullable', 'array'],
             'header' => ['nullable', 'array'],
-            'columns' => ['nullable', 'array'],
+            'columns' => ['nullable', 'array', $this->noCircularSectionReferencesRule($section->id)],
             'is_active' => ['boolean'],
         ]);
 
@@ -123,5 +123,91 @@ class SectionController extends Controller
         return response()->json([
             'message' => 'Section deleted successfully.',
         ]);
+    }
+
+    protected function noCircularSectionReferencesRule(?int $currentSectionId): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($currentSectionId): void {
+            if (! is_array($value)) {
+                return;
+            }
+
+            $directRefs = $this->extractReferencedSectionIds($value);
+            if ($directRefs === []) {
+                return;
+            }
+
+            if ($currentSectionId !== null && in_array($currentSectionId, $directRefs, true)) {
+                $fail('A section cannot reference itself.');
+
+                return;
+            }
+
+            if ($currentSectionId !== null) {
+                $visited = [$currentSectionId];
+                $queue = $directRefs;
+                $depth = 0;
+
+                while ($queue !== [] && $depth < 10) {
+                    $nextQueue = [];
+                    $sections = Section::query()->whereIn('id', array_unique($queue))->get(['id', 'columns']);
+
+                    foreach ($sections as $refSection) {
+                        $refId = (int) $refSection->id;
+                        if (in_array($refId, $visited, true)) {
+                            continue;
+                        }
+                        $visited[] = $refId;
+
+                        $nestedRefs = $this->extractReferencedSectionIds($refSection->columns ?? []);
+                        if (in_array($currentSectionId, $nestedRefs, true)) {
+                            $fail('Circular section reference detected.');
+
+                            return;
+                        }
+
+                        $nextQueue = array_merge($nextQueue, $nestedRefs);
+                    }
+
+                    $queue = array_values(array_diff(array_unique($nextQueue), $visited));
+                    $depth++;
+                }
+            }
+        };
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $columns
+     * @return array<int, int>
+     */
+    protected function extractReferencedSectionIds(array $columns): array
+    {
+        $ids = [];
+
+        foreach ($columns as $col) {
+            if (! is_array($col)) {
+                continue;
+            }
+
+            $blocks = $col['blocks'] ?? [];
+            if (! is_array($blocks)) {
+                continue;
+            }
+
+            foreach ($blocks as $block) {
+                if (! is_array($block)) {
+                    continue;
+                }
+
+                if (($block['type'] ?? null) === 'section_reference') {
+                    $refId = (int) ($block['data']['section_id'] ?? 0);
+                    if ($refId > 0) {
+                        $ids[] = $refId;
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 }

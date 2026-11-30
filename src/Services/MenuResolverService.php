@@ -148,15 +148,27 @@ class MenuResolverService
     }
 
     /**
-     * Rekurzivno formira hijerarhijsko stablo stavki
+     * Rekurzivno formira hijerarhijsko stablo stavki uz zaštitu od ciklusa i prevelike dubine.
+     *
+     * @param  array<int, int>  $visited
      */
-    public function buildTree(array $items, ?int $parentId = null): array
+    public function buildTree(array $items, ?int $parentId = null, array $visited = [], int $depth = 0): array
     {
+        if ($depth >= 10) {
+            return [];
+        }
+
         $branch = [];
 
         foreach ($items as $item) {
+            $itemId = isset($item['id']) ? (int) $item['id'] : null;
+            if ($itemId !== null && in_array($itemId, $visited, true)) {
+                continue;
+            }
+
             if ($item['parent_id'] === $parentId) {
-                $children = $this->buildTree($items, $item['id']);
+                $nextVisited = $itemId !== null ? array_merge($visited, [$itemId]) : $visited;
+                $children = $this->buildTree($items, $itemId, $nextVisited, $depth + 1);
                 $item['children'] = $children;
                 $branch[] = $item;
             }

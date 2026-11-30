@@ -133,6 +133,8 @@ class NewsletterController extends Controller
 
     /**
      * Unsubscribe web page.
+     * GET renders a confirmation button so automated email security scanners do not
+     * accidentally unsubscribe users; POST confirms and performs the unsubscribe.
      */
     public function unsubscribe(Request $request, ?string $locale = null, ?string $token = null): View|RedirectResponse
     {
@@ -155,10 +157,25 @@ class NewsletterController extends Controller
             abort(404);
         }
 
-        $subscriber->markUnsubscribed();
+        if ($request->isMethod('post')) {
+            $subscriber->markUnsubscribed();
+
+            return view('newsletter.unsubscribed', [
+                'subscriber' => $subscriber,
+                'confirmed' => true,
+                'message' => __('newsletter.unsubscribed_success'),
+            ]);
+        }
+
+        $alreadyUnsubscribed = $subscriber->status === 'unsubscribed';
+        $actionUrl = $locale
+            ? route('newsletter.unsubscribe.localized', ['locale' => $locale, 'token' => $token])
+            : route('newsletter.unsubscribe', ['token' => $token]);
 
         return view('newsletter.unsubscribed', [
             'subscriber' => $subscriber,
+            'confirmed' => $alreadyUnsubscribed,
+            'actionUrl' => $actionUrl,
             'message' => __('newsletter.unsubscribed_success'),
         ]);
     }

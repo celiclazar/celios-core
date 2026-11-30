@@ -170,8 +170,9 @@ class CeliosPlugin implements Plugin
     public function register(Panel $panel): void
     {
         $this->registerAppearance($panel);
-        $this->registerDefaults($panel);
 
+        // Discover core & module resources BEFORE registering FilamentShieldPlugin
+        // so Shield sees Celios's published RoleResource and does not register a duplicate vendor RoleResource.
         $panel
             ->discoverResources(in: __DIR__.'/Resources', for: 'Celios\\Core\\Filament\\Resources')
             ->discoverPages(in: __DIR__.'/Pages', for: 'Celios\\Core\\Filament\\Pages')
@@ -212,6 +213,8 @@ class CeliosPlugin implements Plugin
                 }
             }
         }
+
+        $this->registerDefaults($panel);
     }
 
     public function boot(Panel $panel): void
@@ -291,6 +294,7 @@ class CeliosPlugin implements Plugin
             ->databaseNotifications()
             ->sidebarCollapsibleOnDesktop()
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn () => view('filament.hooks.sidebar-header'))
+            ->renderHook(PanelsRenderHook::TOPBAR_START, fn () => view('filament.hooks.topbar-brand'))
             ->pages([Dashboard::class])
             ->profile(EditProfile::class)
             ->userMenuItems([

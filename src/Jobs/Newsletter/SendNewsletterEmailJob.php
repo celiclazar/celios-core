@@ -42,6 +42,11 @@ class SendNewsletterEmailJob implements ShouldQueue
             return;
         }
 
+        // Idempotency guard: never re-send an already delivered email on queue retry
+        if ($log->status === 'sent') {
+            return;
+        }
+
         if ($subscriber->status !== 'active') {
             $log->update([
                 'status' => 'failed',
@@ -66,9 +71,12 @@ class SendNewsletterEmailJob implements ShouldQueue
                 $content = $this->campaign->getTranslation('content', config('locales.default', 'sr')) ?: '';
             }
 
-            // 2. Unsubscribe URL
+            // 2. Unsubscribe URLs (human confirmation page + RFC 8058 CSRF-exempt one-click POST)
             $unsubscribeUrl = route('newsletter.unsubscribe.localized', [
                 'locale' => $locale,
+                'token' => $subscriber->unsubscribe_token,
+            ]);
+            $rfcUnsubscribeUrl = route('newsletter.unsubscribe.rfc', [
                 'token' => $subscriber->unsubscribe_token,
             ]);
 
@@ -117,7 +125,8 @@ class SendNewsletterEmailJob implements ShouldQueue
                 $unsubscribeUrl,
                 $trackingPixelUrl,
                 $fromEmail,
-                $fromName
+                $fromName,
+                $rfcUnsubscribeUrl
             );
 
             $mailer->to($subscriber->email)->send($mail);

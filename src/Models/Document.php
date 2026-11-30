@@ -69,6 +69,16 @@ class Document extends Model
                 }
             }
         });
+
+        static::deleted(function (Document $document) {
+            if (filled($document->file_path)) {
+                try {
+                    Storage::disk('documents')->delete($document->file_path);
+                } catch (\Throwable) {
+                    // Best-effort cleanup of orphaned document file
+                }
+            }
+        });
     }
 
     /**

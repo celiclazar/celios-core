@@ -32,7 +32,11 @@ trait HasLocalizedDisplay
         $locale = $locale ?? app()->getLocale();
         $defaultLocale = config('locales.default', 'sr');
 
-        if (method_exists($this, 'getTranslation')) {
+        $isTranslatable = method_exists($this, 'isTranslatableAttribute')
+            ? $this->isTranslatableAttribute($attribute)
+            : (property_exists($this, 'translatable') && is_array($this->translatable) && in_array($attribute, $this->translatable, true));
+
+        if ($isTranslatable && method_exists($this, 'getTranslation')) {
             $val = $this->getTranslation($attribute, $locale, false);
             if (filled($val)) {
                 return (string) $val;
@@ -51,8 +55,11 @@ trait HasLocalizedDisplay
                     return (string) $firstAvailable;
                 }
             }
-        } elseif (isset($this->{$attribute}) && filled($this->{$attribute})) {
-            return (string) $this->{$attribute};
+        } else {
+            $rawValue = method_exists($this, 'getAttribute') ? $this->getAttribute($attribute) : ($this->{$attribute} ?? null);
+            if (is_scalar($rawValue) && filled($rawValue)) {
+                return (string) $rawValue;
+            }
         }
 
         return $fallback;

@@ -107,14 +107,17 @@ class Brand extends Model
 
     protected static function booted(): void
     {
-        static::saving(function (Brand $brand) {
-            // If this brand is marked as default, ensure all other brands are not default
+        static::saved(function (Brand $brand) {
+            // Reset other default brands AFTER this brand was successfully persisted
             if ($brand->is_default) {
-                static::where('id', '!=', $brand->id ?? 0)->update(['is_default' => false]);
+                static::withoutEvents(function () use ($brand): void {
+                    static::query()
+                        ->where('id', '!=', $brand->id)
+                        ->where('is_default', true)
+                        ->update(['is_default' => false]);
+                });
             }
-        });
 
-        static::saved(function () {
             static::incrementCacheVersion();
         });
 
@@ -184,12 +187,24 @@ class Brand extends Model
     }
 
     /**
+     * Single versioned cache key storing all active brands indexed by domain.
+     * Prevents cache-flooding DoS from arbitrary spoofed Host headers.
+     */
+    public static function domainMapCacheKey(): string
+    {
+        return 'brand_domain_map_v'.static::cacheVersion();
+    }
+
+    /**
      * Resolve the current brand by domain or fallback to the default brand.
      */
     public static function current(?string $domain = null): ?self
     {
-        $domain = $domain ?: (app()->runningInConsole() ? null : request()?->getHost());
-        $containerKey = 'celios.current_brand.'.($domain ?: '__default__');
+        $rawDomain = $domain ?: (app()->runningInConsole() ? null : request()?->getHost());
+        $normalizedDomain = is_string($rawDomain) && trim($rawDomain) !== ''
+            ? strtolower(trim($rawDomain))
+            : null;
+        $containerKey = 'celios.current_brand.'.($normalizedDomain ?: '__default__');
 
         try {
             if (app()->bound($containerKey)) {
@@ -202,28 +217,32 @@ class Brand extends Model
         $brand = null;
 
         try {
-            $version = static::cacheVersion();
-            $cacheKey = 'brand_resolved_v'.$version.'_'.($domain ?: 'default');
-            $payload = Cache::get($cacheKey);
+            $cacheKey = static::domainMapCacheKey();
+            $map = Cache::get($cacheKey);
 
-            if ($payload !== null && ! static::isValidCachedPayload($payload)) {
+            if ($map !== null && ! static::isValidDomainMapPayload($map)) {
                 Cache::forget($cacheKey);
-                $payload = null;
+                $map = null;
             }
 
-            if ($payload === null) {
-                $freshBrand = static::resolveFromDatabase($domain);
-
-                if ($freshBrand !== null) {
-                    Cache::put($cacheKey, static::toCachePayload($freshBrand), 3600);
+            if ($map === null) {
+                $map = static::buildDomainMapFromDatabase();
+                if ($map !== null) {
+                    Cache::put($cacheKey, $map, 3600);
                 }
+            }
 
-                $brand = $freshBrand;
-            } else {
-                $brand = static::hydrateFromCachePayload($payload);
+            if (is_array($map)) {
+                $matchedPayload = ($normalizedDomain !== null && isset($map['domains'][$normalizedDomain]))
+                    ? $map['domains'][$normalizedDomain]
+                    : ($map['default'] ?? null);
+
+                if (is_array($matchedPayload) && static::isValidCachedPayload($matchedPayload)) {
+                    $brand = static::hydrateFromCachePayload($matchedPayload);
+                }
             }
         } catch (\Throwable $e) {
-            $brand = static::resolveFromDatabase($domain);
+            $brand = static::resolveFromDatabase($normalizedDomain);
         }
 
         if ($brand !== null) {
@@ -236,6 +255,71 @@ class Brand extends Model
         }
 
         return $brand;
+    }
+
+    /**
+     * Build a primitive-only domain lookup map of all active brands.
+     *
+     * @return array{domains: array<string, array{attributes: array<string, mixed>, relations: array<string, array<string, mixed>|null>}>, default: array{attributes: array<string, mixed>, relations: array<string, array<string, mixed>|null>}|null}|null
+     */
+    protected static function buildDomainMapFromDatabase(): ?array
+    {
+        $brands = static::with(['logoLight', 'logoDark', 'faviconMedia'])
+            ->where('is_active', true)
+            ->orderByDesc('is_default')
+            ->orderBy('id')
+            ->get();
+
+        if ($brands->isEmpty()) {
+            return null;
+        }
+
+        $domains = [];
+        $defaultPayload = null;
+
+        foreach ($brands as $brand) {
+            $payload = static::toCachePayload($brand);
+
+            if ($defaultPayload === null) {
+                $defaultPayload = $payload;
+            }
+
+            if (is_string($brand->primary_domain) && trim($brand->primary_domain) !== '') {
+                $domains[strtolower(trim($brand->primary_domain))] = $payload;
+            }
+
+            if (is_array($brand->domains)) {
+                foreach ($brand->domains as $alias) {
+                    if (is_string($alias) && trim($alias) !== '') {
+                        $domains[strtolower(trim($alias))] = $payload;
+                    }
+                }
+            }
+        }
+
+        return [
+            'domains' => $domains,
+            'default' => $defaultPayload,
+        ];
+    }
+
+    protected static function isValidDomainMapPayload(mixed $payload): bool
+    {
+        if (! is_array($payload) || ! isset($payload['domains']) || ! is_array($payload['domains'])) {
+            return false;
+        }
+
+        if (isset($payload['default']) && ! static::isValidCachedPayload($payload['default'])) {
+            return false;
+        }
+
+        foreach ($payload['domains'] as $entry) {
+            if (! static::isValidCachedPayload($entry)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
