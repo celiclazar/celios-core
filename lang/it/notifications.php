@@ -6,4 +6,6 @@ return [
     'snapshot_created' => 'Istantanea creata con successo!',
     'manual_snapshot' => 'Istantanea manuale',
     'page_published_snapshot' => 'Versione pubblicata',
+    'validation_error_title' => 'Controlla i campi del modulo',
+    'validation_error_more' => '...e altri :count errori.',
 ];

@@ -6,4 +6,6 @@ return [
     'snapshot_created' => 'Snapshot successfully created!',
     'manual_snapshot' => 'Manual Snapshot',
     'page_published_snapshot' => 'Published Version',
+    'validation_error_title' => 'Please check the form fields',
+    'validation_error_more' => '...and :count more error(s).',
 ];

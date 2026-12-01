@@ -11,6 +11,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 
 class EditPage extends EditRecord
 {
@@ -55,9 +56,23 @@ class EditPage extends EditRecord
                 ->color('success')
                 ->requiresConfirmation()
                 ->hidden(fn () => $this->getRecord()->getAttribute('draft_content') === null)
-                ->action(function () {
-                    // Persist any unsaved builder edits before publishing
-                    $this->save(shouldRedirect: false, shouldSendSavedNotification: false);
+                ->mountUsing(function (): void {
+                    // Validate the page form before opening the confirmation modal so invalid
+                    // fields immediately surface notifications, expand collapsed blocks/tabs,
+                    // and scroll into view instead of opening a doomed confirmation dialog.
+                    $this->form->validate();
+                })
+                ->action(function (): void {
+                    try {
+                        // Persist any unsaved builder edits before publishing
+                        $this->save(shouldRedirect: false, shouldSendSavedNotification: false);
+                    } catch (ValidationException $exception) {
+                        // Close the confirmation modal if validation fails during save so the
+                        // user immediately sees and is scrolled to the offending page field.
+                        $this->unmountAction(cancelParentActions: false);
+
+                        throw $exception;
+                    }
 
                     /** @var Page $record */
                     $record = $this->getRecord()->fresh();

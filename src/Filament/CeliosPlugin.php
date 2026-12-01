@@ -14,10 +14,13 @@ use Filament\Contracts\Plugin;
 use Filament\Enums\ThemeMode;
 use Filament\Navigation\MenuItem;
 use Filament\Navigation\NavigationGroup;
+use Filament\Notifications\Notification;
+use Filament\Pages\BasePage;
 use Filament\Panel;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Celios admin panel plugin.
@@ -250,6 +253,39 @@ class CeliosPlugin implements Plugin
         }
 
         $panel->navigationGroups($navigationGroups);
+
+        $this->configureValidationErrorReporting();
+    }
+
+    protected function configureValidationErrorReporting(): void
+    {
+        if (BasePage::$reportValidationErrorUsing !== null) {
+            return;
+        }
+
+        BasePage::$reportValidationErrorUsing = static function (ValidationException $exception): void {
+            $messages = array_values(array_unique(array_filter(
+                $exception->validator->errors()->all(),
+                static fn ($msg) => is_string($msg) && trim($msg) !== ''
+            )));
+
+            if ($messages === []) {
+                return;
+            }
+
+            $visible = array_slice($messages, 0, 3);
+            $remaining = count($messages) - count($visible);
+
+            if ($remaining > 0) {
+                $visible[] = __('notifications.validation_error_more', ['count' => $remaining]);
+            }
+
+            Notification::make()
+                ->title(__('notifications.validation_error_title'))
+                ->body(implode("\n", $visible))
+                ->danger()
+                ->send();
+        };
     }
 
     protected function registerAppearance(Panel $panel): void
@@ -295,6 +331,7 @@ class CeliosPlugin implements Plugin
             ->sidebarCollapsibleOnDesktop()
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn () => view('filament.hooks.sidebar-header'))
             ->renderHook(PanelsRenderHook::TOPBAR_START, fn () => view('filament.hooks.topbar-brand'))
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.hooks.validation-error-scroll'))
             ->pages([Dashboard::class])
             ->profile(EditProfile::class)
             ->userMenuItems([
