@@ -26,6 +26,7 @@ use Celios\Core\Filament\Blocks\SliderBlock;
 use Celios\Core\Filament\Blocks\StatsBlock;
 use Celios\Core\Filament\Blocks\TextBlock;
 use Celios\Core\Models\Setting;
+use Celios\Core\Rendering\ContentCacheManager;
 use Filament\Forms\Components\Builder\Block;
 use Illuminate\Support\Facades\Cache;
 
@@ -157,6 +158,8 @@ class ModuleManager
             Cache::forget('cms_active_modules');
             Cache::forget('setting.active_modules');
             Cache::forget('setting.current_pricing_plan');
+            app(ContentCacheManager::class)
+                ->invalidate(ContentCacheManager::DOMAIN_MODULES);
         } catch (\Throwable $e) {
             // Ignore cache failure
         }

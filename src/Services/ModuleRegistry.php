@@ -3,6 +3,7 @@
 namespace Celios\Core\Services;
 
 use Celios\Core\Models\FormSubmission;
+use Celios\Core\Rendering\Contracts\BlockRendererInterface;
 use Closure;
 use Filament\Contracts\Plugin;
 use Filament\Forms\Components\Builder\Block;
@@ -29,6 +30,11 @@ class ModuleRegistry
      * @var array<string, array{module: string, factory: Closure}> blockType => definition
      */
     protected static array $blocks = [];
+
+    /**
+     * @var array<string, BlockRendererInterface|class-string<BlockRendererInterface>|Closure> blockType => renderer
+     */
+    protected static array $blockRenderers = [];
 
     /**
      * @var array<string, Closure> key => fn(): NavigationGroup
@@ -135,6 +141,31 @@ class ModuleRegistry
         }
 
         return $map;
+    }
+
+    /**
+     * Register a frontend OOP BlockRenderer for a module-provided block type.
+     *
+     * @param  BlockRendererInterface|class-string<BlockRendererInterface>|Closure  $renderer
+     */
+    public static function registerBlockRenderer(
+        string $blockType,
+        BlockRendererInterface|string|Closure $renderer
+    ): void {
+        static::$blockRenderers[$blockType] = $renderer;
+    }
+
+    public static function hasBlockRenderer(string $blockType): bool
+    {
+        return isset(static::$blockRenderers[$blockType]);
+    }
+
+    /**
+     * @return BlockRendererInterface|class-string<BlockRendererInterface>|Closure|null
+     */
+    public static function getBlockRenderer(string $blockType): BlockRendererInterface|string|Closure|null
+    {
+        return static::$blockRenderers[$blockType] ?? null;
     }
 
     /**
@@ -263,6 +294,7 @@ class ModuleRegistry
         static::$modules = [];
         static::$namespaces = [];
         static::$blocks = [];
+        static::$blockRenderers = [];
         static::$navigationGroups = [];
         static::$panelPlugins = [];
         static::$formSubmissionTableColumns = [];

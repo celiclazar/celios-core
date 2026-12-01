@@ -2,32 +2,15 @@
     $currentLocale = app()->getLocale();
     $defaultLocale = function_exists('default_locale') ? default_locale() : config('locales.default', 'sr');
     $availableLocales = function_exists('active_locale_codes') ? active_locale_codes() : array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano']));
-    $contentBlocks = is_array($content ?? null) ? $content : [];
     $isPreviewMode = (bool) ($isPreview ?? false);
-
-    // Inspect block tree (including nested section columns) so Swiper & GLightbox only load when needed
-    $blockTypes = [];
-    $collectTypes = static function (array $blocks) use (&$collectTypes, &$blockTypes): void {
-        foreach ($blocks as $block) {
-            if (! is_array($block)) {
-                continue;
-            }
-            if (! empty($block['type'])) {
-                $blockTypes[$block['type']] = true;
-            }
-            if (! empty($block['data']['columns']) && is_array($block['data']['columns'])) {
-                foreach ($block['data']['columns'] as $col) {
-                    if (! empty($col['blocks']) && is_array($col['blocks'])) {
-                        $collectTypes($col['blocks']);
-                    }
-                }
-            }
-        }
-    };
-    $collectTypes($contentBlocks);
-
-    $needsSlider = isset($blockTypes['slider_block']) || isset($blockTypes['gallery_block']) || isset($blockTypes['section_block']) || isset($blockTypes['section_reference']);
-    $needsLightbox = isset($blockTypes['gallery_block']) || isset($blockTypes['image_block']) || isset($blockTypes['section_block']) || isset($blockTypes['section_reference']);
+    $rendered = $renderedContent ?? app(\Celios\Core\Rendering\ContentRenderer::class)->renderPage(
+        page: $page,
+        blocksOverride: is_array($content ?? null) ? $content : [],
+        isPreview: $isPreviewMode,
+        locale: $currentLocale,
+    );
+    $needsSlider = $rendered->needsSlider();
+    $needsLightbox = $rendered->needsLightbox();
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', $currentLocale) }}" class="{{ is_dark_frontend_theme() ? 'dark' : '' }}" data-frontend-theme="{{ setting('frontend_theme', 'ocean') }}">
@@ -37,10 +20,7 @@
 
     {{-- Multilingual Hreflang Tags --}}
     @foreach($availableLocales as $lang)
-        @php
-            $langSlug = $page->getTranslation('slug', $lang, false);
-        @endphp
-        @if(!empty($langSlug))
+        @if(!empty($page->getTranslation('slug', $lang, false)))
             <link rel="alternate" hreflang="{{ $lang }}" href="{{ $page->getUrl($lang) }}" />
         @endif
     @endforeach
@@ -85,27 +65,7 @@
 
 {{-- Main Page Content --}}
 <main class="w-full flex-1 flex flex-col">
-    @php
-        $blockModuleMap = \Celios\Core\Services\ModuleManager::getBlockModuleMap();
-    @endphp
-
-    @if(!empty($contentBlocks))
-        @foreach($contentBlocks as $block)
-            @php
-                $requiredModule = $blockModuleMap[$block['type'] ?? ''] ?? null;
-            @endphp
-            @if(!$requiredModule || module_enabled($requiredModule))
-                @includeIf('components.blocks.' . ($block['type'] ?? ''), ['data' => $block['data'] ?? []])
-            @endif
-        @endforeach
-    @else
-        <div class="flex flex-col items-center justify-center py-24 px-4 text-center">
-            <div class="p-4 bg-surface-container rounded-full text-primary mb-4">
-                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-            </div>
-            <p class="text-on-surface-variant font-medium">{{ __('fields.no_previous_data') }}</p>
-        </div>
-    @endif
+    <x-celios::content :content="$rendered" />
 </main>
 
 {{-- Footer --}}

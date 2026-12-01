@@ -1,44 +1,6 @@
-@php
-    $locale = app()->getLocale();
-    $get = function($field, $default = '') use ($data, $locale) {
-        return $data[$field][$locale] 
-            ?? $data[$field]['sr'] 
-            ?? $data[$field]['en'] 
-            ?? $default;
-    };
-
-    $photoUrl = safe_url($data['photo_url'] ?? '', allowMailtoTel: false, fallback: '');
-    $authorName = $data['author_name'] ?? '';
-    $authorRole = $data['author_role'] ?? '';
-    $authorLocation = $data['author_location'] ?? '';
-    $authorEmail = $data['author_email'] ?? '';
-
-    $github = safe_url($data['github_url'] ?? '#', allowMailtoTel: false);
-    $linkedin = safe_url($data['linkedin_url'] ?? '#', allowMailtoTel: false);
-    $twitter = safe_url($data['twitter_url'] ?? '#', allowMailtoTel: false);
-    $mailtoHref = filled($authorEmail) ? safe_url('mailto:'.trim((string) $authorEmail)) : '#';
-
-    $sectionTag = $get('section_tag', '');
-    $sectionHeading = $get('section_heading', '');
-    $story1 = $get('story_paragraph_1', '');
-    $story2 = $get('story_paragraph_2', '');
-
-    $rawStack = $data['tech_stack'] ?? '';
-    $stack = is_string($rawStack) ? array_filter(array_map('trim', explode(',', $rawStack))) : (is_array($rawStack) ? $rawStack : []);
-
-    $style = $data['style'] ?? [];
-    $widthClass = $style['width'] ?? 'max-w-6xl';
-    $minHeight = ($style['min_height'] ?? 'auto') === 'auto' ? '' : ($style['min_height'] ?? '');
-    $paddingY = $style['padding_y'] ?? 'py-space-12';
-    $rounded = $style['rounded'] ?? 'rounded-3xl';
-    $cardStyle = ($style['card_style'] ?? 'card') === 'flat' ? 'bg-transparent border-0 shadow-none' : 'bg-surface-container-lowest border border-surface-container-high/70 shadow-sm';
-@endphp
-
-<!-- "KO SAM JA" (O AUTORU / DEVELOPERU I DIZAJNERU) -->
-<section class="mx-auto px-gutter-md sm:px-gutter-lg w-full {{ $widthClass }} {{ $minHeight }} {{ $paddingY }}" id="o-autoru">
-    <div class="{{ $rounded }} {{ $cardStyle }} p-5 sm:p-space-8 lg:p-space-10 relative overflow-hidden">
+<section class="mx-auto px-gutter-md sm:px-gutter-lg w-full {{ $style->width }} {{ $style->minHeight }} {{ $style->paddingY }}" id="o-autoru">
+    <div class="{{ $style->rounded }} {{ $style->cardStyle }} p-5 sm:p-space-8 lg:p-space-10 relative overflow-hidden">
         <div class="flex flex-col lg:flex-row items-center gap-8 lg:gap-space-10">
-            <!-- Author Image Column -->
             <div class="w-full lg:w-1/3 flex flex-col items-center text-center">
                 <div class="relative group">
                     <div class="w-44 h-44 sm:w-52 sm:h-52 md:w-60 md:h-60 rounded-3xl overflow-hidden shadow-lg border-4 border-surface-container-low bg-surface-container relative z-10">
@@ -55,7 +17,6 @@
                     <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">{{ $authorLocation }}</p>
                 </div>
 
-                <!-- Social Links / Badges -->
                 <div class="flex flex-wrap justify-center items-center gap-2 mt-space-4">
                     <a class="p-2 rounded-xl bg-surface-container-low hover:bg-surface-container hover:text-primary text-on-surface-variant transition-colors" href="{{ $github }}" title="GitHub">
                         <span class="material-symbols-outlined text-xl">code</span>
@@ -72,10 +33,9 @@
                 </div>
             </div>
 
-            <!-- Bio & Story Column -->
             <div class="w-full lg:w-2/3 flex flex-col justify-between">
                 <div>
-                    @if($sectionTag)
+                    @if($sectionTag !== '')
                         <div class="inline-flex items-center gap-2 px-space-3 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-xs text-label-xs font-semibold mb-space-3">
                             <span class="material-symbols-outlined text-sm">terminal</span>
                             <span>{{ $sectionTag }}</span>
@@ -85,20 +45,19 @@
                         {{ $sectionHeading }}
                     </h2>
                     <div class="space-y-space-3 font-body-md text-body-md text-on-surface-variant mt-space-4 leading-relaxed text-sm sm:text-base">
-                        @if($story1)
+                        @if($story1 !== '')
                             <p>{{ $story1 }}</p>
                         @endif
-                        @if($story2)
+                        @if($story2 !== '')
                             <p>{!! nl2br(e($story2)) !!}</p>
                         @endif
                     </div>
                 </div>
 
-                <!-- Tech Stack Badges -->
                 @if(!empty($stack))
                     <div class="mt-space-6 pt-space-5 border-t border-surface-container">
                         <span class="block font-label-xs text-label-xs text-outline uppercase tracking-wider font-semibold mb-space-2">
-                            {{ $locale === 'sr' ? 'Primarni Tehnološki Stack' : 'Primary Technology Stack' }}
+                            {{ $stackLabel }}
                         </span>
                         <div class="flex flex-wrap gap-2">
                             @foreach($stack as $tech)
@@ -114,39 +73,8 @@
     </div>
 </section>
 
-@php
-    $sameAsLinks = array_values(array_filter([
-        !empty($github) && $github !== '#' ? $github : null,
-        !empty($linkedin) && $linkedin !== '#' ? $linkedin : null,
-        !empty($twitter) && $twitter !== '#' ? $twitter : null,
-    ]));
-
-    $schemaAuthor = [
-        '@context' => 'https://schema.org',
-        '@type' => 'Person',
-        'name' => $authorName,
-        'jobTitle' => $authorRole,
-        'image' => $photoUrl,
-    ];
-
-    if (!empty($authorEmail)) {
-        $schemaAuthor['email'] = $authorEmail;
-    }
-
-    if (!empty($authorLocation)) {
-        $schemaAuthor['workLocation'] = [
-            '@type' => 'Place',
-            'name' => $authorLocation,
-        ];
-    }
-
-    if (!empty($sameAsLinks)) {
-        $schemaAuthor['sameAs'] = $sameAsLinks;
-    }
-@endphp
-
-@if(!empty($authorName))
+@if(!empty($jsonLd))
 <script type="application/ld+json">
-{!! json_encode($schemaAuthor, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_PRETTY_PRINT) !!}
+{!! $jsonLd !!}
 </script>
 @endif

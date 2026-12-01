@@ -57,4 +57,22 @@ return [
 
     'panel_access_permission' => 'Access:AdminPanel',
 
+    /*
+    |--------------------------------------------------------------------------
+    | CMS Content Rendering Cache
+    |--------------------------------------------------------------------------
+    |
+    | Two-level versioned cache for rendered CMS pages and individual block
+    | fragments. Dynamic blocks (forms, newsletters, bookings, auth-scoped
+    | documents) automatically bypass caching while surrounding static blocks
+    | remain cached.
+    |
+    */
+
+    'content_cache' => [
+        'enabled' => env('CELIOS_CONTENT_CACHE_ENABLED', true),
+        'page_ttl' => (int) env('CELIOS_CONTENT_CACHE_PAGE_TTL', 3600),
+        'block_ttl' => (int) env('CELIOS_CONTENT_CACHE_BLOCK_TTL', 3600),
+    ],
+
 ];

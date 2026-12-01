@@ -39,6 +39,7 @@ use Celios\Core\Models\Post;
 use Celios\Core\Models\Section;
 use Celios\Core\Models\Setting;
 use Celios\Core\Models\User;
+use Celios\Core\Observers\ContentCacheObserver;
 use Celios\Core\Observers\SitemapObserver;
 use Celios\Core\Policies\ActivityPolicy;
 use Celios\Core\Policies\BrandPolicy;
@@ -59,6 +60,33 @@ use Celios\Core\Policies\RolePolicy;
 use Celios\Core\Policies\SectionPolicy;
 use Celios\Core\Policies\UserPolicy;
 use Celios\Core\Providers\ModuleServiceProvider;
+use Celios\Core\Rendering\BlockRendererRegistry;
+use Celios\Core\Rendering\Blocks\AuthorBioBlockRenderer;
+use Celios\Core\Rendering\Blocks\ButtonBlockRenderer;
+use Celios\Core\Rendering\Blocks\ColorSystemBlockRenderer;
+use Celios\Core\Rendering\Blocks\CtaBlockRenderer;
+use Celios\Core\Rendering\Blocks\CtaSandboxBlockRenderer;
+use Celios\Core\Rendering\Blocks\CustomSectionBlockRenderer;
+use Celios\Core\Rendering\Blocks\DocumentsBlockRenderer;
+use Celios\Core\Rendering\Blocks\FaqBlockRenderer;
+use Celios\Core\Rendering\Blocks\FeaturesBlockRenderer;
+use Celios\Core\Rendering\Blocks\FeaturesCardsBlockRenderer;
+use Celios\Core\Rendering\Blocks\FormBlockRenderer;
+use Celios\Core\Rendering\Blocks\GalleryBlockRenderer;
+use Celios\Core\Rendering\Blocks\HeroSectionBlockRenderer;
+use Celios\Core\Rendering\Blocks\HeroShowcaseBlockRenderer;
+use Celios\Core\Rendering\Blocks\ImageBlockRenderer;
+use Celios\Core\Rendering\Blocks\InteractiveShowcaseBlockRenderer;
+use Celios\Core\Rendering\Blocks\NewsletterBlockRenderer;
+use Celios\Core\Rendering\Blocks\PortfolioShowcaseBlockRenderer;
+use Celios\Core\Rendering\Blocks\PostsBlockRenderer;
+use Celios\Core\Rendering\Blocks\SectionReferenceBlockRenderer;
+use Celios\Core\Rendering\Blocks\SliderBlockRenderer;
+use Celios\Core\Rendering\Blocks\StatsBlockRenderer;
+use Celios\Core\Rendering\Blocks\TextBlockRenderer;
+use Celios\Core\Rendering\ContentCacheManager;
+use Celios\Core\Rendering\ContentRenderer;
+use Celios\Core\Rendering\View\BlockViewComposer;
 use Celios\Core\Services\ModuleManager;
 use Celios\Core\Services\Security\CaptchaService;
 use Celios\Core\Services\Security\ClamAvFileScanner;
@@ -70,6 +98,7 @@ use Celios\Core\Services\ThemeManager;
 use Celios\Core\Support\Assets\CeliosAssets;
 use Celios\Core\Support\Assets\CssGenerator;
 use Celios\Core\Support\Themes\ThemePaletteRegistry;
+use Celios\Core\View\Components\Content as ContentComponent;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -201,6 +230,38 @@ class CeliosServiceProvider extends ServiceProvider
         $this->app->singleton(ThemeManager::class);
         $this->app->singleton(ThemeInstallerService::class);
 
+        // Register OOP Content Rendering & Caching Engine (scoped for Octane / queue safety)
+        $this->app->scoped(ContentCacheManager::class);
+        $this->app->singleton(BlockRendererRegistry::class, function ($app): BlockRendererRegistry {
+            return (new BlockRendererRegistry($app))->registerMany([
+                AuthorBioBlockRenderer::class,
+                ButtonBlockRenderer::class,
+                ColorSystemBlockRenderer::class,
+                CtaBlockRenderer::class,
+                CtaSandboxBlockRenderer::class,
+                CustomSectionBlockRenderer::class,
+                DocumentsBlockRenderer::class,
+                FaqBlockRenderer::class,
+                FeaturesBlockRenderer::class,
+                FeaturesCardsBlockRenderer::class,
+                FormBlockRenderer::class,
+                GalleryBlockRenderer::class,
+                HeroSectionBlockRenderer::class,
+                HeroShowcaseBlockRenderer::class,
+                ImageBlockRenderer::class,
+                InteractiveShowcaseBlockRenderer::class,
+                NewsletterBlockRenderer::class,
+                PortfolioShowcaseBlockRenderer::class,
+                PostsBlockRenderer::class,
+                SectionReferenceBlockRenderer::class,
+                SliderBlockRenderer::class,
+                StatsBlockRenderer::class,
+                TextBlockRenderer::class,
+            ]);
+        });
+        $this->app->scoped(ContentRenderer::class);
+        $this->app->singleton(BlockViewComposer::class);
+
         // 2. Load Core helpers
         if (file_exists(__DIR__.'/Helpers/settings.php')) {
             require_once __DIR__.'/Helpers/settings.php';
@@ -290,6 +351,13 @@ class CeliosServiceProvider extends ServiceProvider
 
         // 2b. Boot Active Custom Theme (Prepends Theme View Path to Cascade)
         $this->app->make(ThemeManager::class)->boot();
+
+        // 2c. Register <x-celios::content> Blade component & backwards-compatible block view composer
+        Blade::component('celios::content', ContentComponent::class);
+        $this->app['view']->composer(
+            ['components.blocks.*', 'celios::components.blocks.*'],
+            BlockViewComposer::class
+        );
 
         // 3. Load Core Translations
         if (is_dir(__DIR__.'/../lang')) {
@@ -623,6 +691,8 @@ class CeliosServiceProvider extends ServiceProvider
 
     protected function registerObservers(): void
     {
+        $this->registerContentCacheObservers();
+
         if (! config('celios.observers.enabled', true)) {
             return;
         }
@@ -631,5 +701,16 @@ class CeliosServiceProvider extends ServiceProvider
         Post::observe(SitemapObserver::class);
         Category::observe(SitemapObserver::class);
         Setting::observe(SitemapObserver::class);
+    }
+
+    protected function registerContentCacheObservers(): void
+    {
+        Section::observe(ContentCacheObserver::class);
+        Post::observe(ContentCacheObserver::class);
+        Category::observe(ContentCacheObserver::class);
+        Document::observe(ContentCacheObserver::class);
+        DocumentCategory::observe(ContentCacheObserver::class);
+        Form::observe(ContentCacheObserver::class);
+        Media::observe(ContentCacheObserver::class);
     }
 }

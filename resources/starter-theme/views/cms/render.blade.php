@@ -7,8 +7,7 @@
 
     {{-- Multilingual Hreflang Tags --}}
     @foreach(active_locale_codes() as $lang)
-        @php $langSlug = $page->getTranslation('slug', $lang, false); @endphp
-        @if(!empty($langSlug))
+        @if(!empty($page->getTranslation('slug', $lang, false)))
             <link rel="alternate" hreflang="{{ $lang }}" href="{{ $page->getUrl($lang) }}" />
         @endif
     @endforeach
@@ -20,7 +19,6 @@
         $activeTheme = app(\Celios\Core\Services\ThemeManager::class)->getActiveTheme();
         $themeCssUrl = $activeTheme?->getAssetUrl('css/theme.css') ?: asset('themes/starter-theme/assets/css/theme.css');
         $themeJsUrl = $activeTheme?->getAssetUrl('js/theme.js') ?: asset('themes/starter-theme/assets/js/theme.js');
-        $blockModuleMap = \Celios\Core\Services\ModuleManager::getBlockModuleMap();
     @endphp
     {{-- Global Styles & Fonts --}}
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -32,23 +30,9 @@
     {{-- Theme Header / Navigation --}}
     @include('partials.nav', ['currentPage' => $page])
 
-    {{-- Main Content: Loops through page builder modular blocks --}}
+    {{-- Main Content --}}
     <main class="w-full flex-1 flex flex-col">
-        @if(!empty($content) && is_array($content))
-            @foreach($content as $block)
-                @php
-                    $bType = $block['type'] ?? '';
-                    $requiredModule = $blockModuleMap[$bType] ?? null;
-                @endphp
-                @if(!$requiredModule || module_enabled($requiredModule))
-                    @includeIf('components.blocks.' . $bType, ['data' => $block['data'] ?? []])
-                @endif
-            @endforeach
-        @else
-            <div class="py-24 text-center">
-                <p class="text-on-surface-variant font-medium">{{ __('fields.no_previous_data') }}</p>
-            </div>
-        @endif
+        <x-celios::content :content="$renderedContent ?? $content" :page="$page" :preview="(bool) ($isPreview ?? false)" />
     </main>
 
     {{-- Theme Footer & Cookie Consent --}}

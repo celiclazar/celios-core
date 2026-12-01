@@ -1,1 +1,3 @@
-@include('components.sections.section', ['data' => $data])
+@if($_shouldRender ?? true)
+    @include('components.sections.section')
+@endif

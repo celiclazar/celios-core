@@ -4,6 +4,7 @@ namespace Celios\Core\Services;
 
 use Celios\Core\Contracts\ThemeInterface;
 use Celios\Core\Models\Setting;
+use Celios\Core\Rendering\ContentCacheManager;
 use Celios\Core\Themes\DefaultTheme;
 use Celios\Core\Themes\JsonTheme;
 use Illuminate\Support\Collection;
@@ -127,6 +128,8 @@ class ThemeManager
 
         // Clear location and menu caches when changing active theme
         app(MenuResolverService::class)->clearAllLocationCaches();
+        app(ContentCacheManager::class)
+            ->invalidate(ContentCacheManager::DOMAIN_THEME);
 
         return true;
     }

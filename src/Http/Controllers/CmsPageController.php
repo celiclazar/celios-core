@@ -6,6 +6,7 @@ use Celios\Core\Enums\PageType;
 use Celios\Core\Models\Brand;
 use Celios\Core\Models\CmsSlug;
 use Celios\Core\Models\Page;
+use Celios\Core\Rendering\ContentRenderer;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
@@ -93,9 +94,17 @@ class CmsPageController extends Controller
             }
         }
 
+        $renderedContent = app(ContentRenderer::class)->renderPage(
+            page: $page,
+            blocksOverride: is_array($pageContent) ? $pageContent : [],
+            isPreview: $isPreview,
+            locale: app()->getLocale(),
+        );
+
         return view('cms.render', [
             'page' => $page,
             'content' => $pageContent,
+            'renderedContent' => $renderedContent,
             'activeRevision' => $activeRevision,
             'isPreview' => $isPreview,
         ]);

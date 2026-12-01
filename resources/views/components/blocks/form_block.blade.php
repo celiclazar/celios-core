@@ -1,34 +1,12 @@
-@php
-    $formId = $data['form_id'] ?? null;
-    $showTitle = $data['show_title'] ?? true;
-    $showDescription = $data['show_description'] ?? true;
-    $locale = app()->getLocale();
-
-    $form = $formId ? \Celios\Core\Models\Form::where('is_active', true)->find($formId) : null;
-@endphp
-
-@if($form)
-    @php
-        $formTitle = $form->getTranslation('title', $locale, true);
-        $formDesc = $form->getTranslation('description', $locale, true);
-        $btnText = $form->getTranslation('submit_button_text', $locale, true) ?: __('forms.submit');
-        $fields = $form->fields ?? [];
-        $submitUrl = url('/' . $locale . '/forms/' . $form->slug . '/submit');
-
-        $captchaService = app(\Celios\Core\Services\Security\CaptchaService::class);
-        $captchaEnabled = $captchaService->isEnabled();
-        $captchaDriver = $captchaService->getDriver();
-        $captchaSiteKey = $captchaService->getSiteKey();
-    @endphp
-
+@if(!empty($form))
     <section class="py-space-8 sm:py-space-12 max-w-max-content-width mx-auto px-gutter-md sm:px-gutter-lg w-full" id="form-{{ $form->slug }}">
         <div class="max-w-3xl mx-auto">
-            @if($showTitle && !empty($formTitle))
+            @if($showTitle && $formTitle !== '')
                 <div class="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
                     <h2 class="text-2xl sm:text-3xl lg:text-4xl font-display-lg font-bold text-on-surface tracking-tight break-words">
                         {{ $formTitle }}
                     </h2>
-                    @if($showDescription && !empty($formDesc))
+                    @if($showDescription && $formDesc !== '')
                         <p class="mt-3 font-body-md text-body-md text-on-surface-variant leading-relaxed">
                             {{ $formDesc }}
                         </p>
@@ -36,7 +14,7 @@
                 </div>
             @endif
 
-            <div 
+            <div
                 x-data="{
                     isSubmitting: false,
                     successMessage: '',
@@ -96,9 +74,9 @@
                 class="bg-surface-container-lowest rounded-2xl sm:rounded-3xl border border-surface-container-high/60 p-5 sm:p-8 md:p-12 shadow-sm"
             >
                 {{-- Success Banner --}}
-                <div 
-                    x-show="successMessage" 
-                    x-cloak 
+                <div
+                    x-show="successMessage"
+                    x-cloak
                     class="mb-6 p-4 rounded-xl bg-tertiary-container/40 border border-tertiary/30 text-on-tertiary-container text-sm font-medium"
                 >
                     <div class="flex items-center space-x-2">
@@ -108,9 +86,9 @@
                 </div>
 
                 {{-- Error Banner --}}
-                <div 
-                    x-show="errorMessage" 
-                    x-cloak 
+                <div
+                    x-show="errorMessage"
+                    x-cloak
                     class="mb-6 p-4 rounded-xl bg-error-container/20 border border-error/30 text-error text-sm font-medium"
                 >
                     <div class="flex items-center space-x-2">
@@ -129,94 +107,65 @@
 
                     <div class="grid grid-cols-12 gap-4 sm:gap-6">
                         @foreach($fields as $field)
-                            @php
-                                $fieldKey = $field['key'] ?? '';
-                                $fieldType = $field['type'] ?? 'text';
-                                $fieldWidth = $field['width'] ?? '12';
-                                $isRequired = !empty($field['required']);
-                                $fieldLabel = is_array($field['label'] ?? null)
-                                    ? ($field['label'][$locale] ?? $field['label']['sr'] ?? $field['label']['en'] ?? $fieldKey)
-                                    : ($field['label'] ?? $fieldKey);
-                                $fieldPlaceholder = is_array($field['placeholder'] ?? null)
-                                    ? ($field['placeholder'][$locale] ?? $field['placeholder']['sr'] ?? $field['placeholder']['en'] ?? '')
-                                    : ($field['placeholder'] ?? '');
-
-                                $colSpanClass = match((string)$fieldWidth) {
-                                    '6' => 'col-span-12 md:col-span-6',
-                                    '4' => 'col-span-12 sm:col-span-6 md:col-span-4',
-                                    '8' => 'col-span-12 md:col-span-8',
-                                    default => 'col-span-12',
-                                };
-                            @endphp
-
-                            <div class="{{ $colSpanClass }}">
-                                <label for="field_{{ $fieldKey }}" class="block font-label-sm text-label-sm font-semibold text-on-surface mb-1.5">
-                                    {{ $fieldLabel }}
-                                    @if($isRequired)
+                            <div class="{{ $field['colSpanClass'] }}">
+                                <label for="field_{{ $field['key'] }}" class="block font-label-sm text-label-sm font-semibold text-on-surface mb-1.5">
+                                    {{ $field['label'] }}
+                                    @if($field['required'])
                                         <span class="text-error">*</span>
                                     @endif
                                 </label>
 
-                                @if($fieldType === 'textarea')
+                                @if($field['type'] === 'textarea')
                                     <textarea
-                                        id="field_{{ $fieldKey }}"
-                                        name="{{ $fieldKey }}"
+                                        id="field_{{ $field['key'] }}"
+                                        name="{{ $field['key'] }}"
                                         rows="4"
-                                        placeholder="{{ $fieldPlaceholder }}"
-                                        @if($isRequired) required @endif
+                                        placeholder="{{ $field['placeholder'] }}"
+                                        @if($field['required']) required @endif
                                         class="block w-full rounded-xl border border-surface-container-high bg-surface text-on-surface px-4 py-3 placeholder:text-on-surface-variant/50 focus:border-primary focus:ring-2 focus:ring-primary/20 text-sm transition"
-                                        :class="errors[@js($fieldKey)] ? 'border-error focus:border-error focus:ring-error/20' : ''"
+                                        :class="errors[@js($field['key'])] ? 'border-error focus:border-error focus:ring-error/20' : ''"
                                     ></textarea>
 
-                                @elseif($fieldType === 'select')
-                                    @php
-                                        $options = array_filter(array_map('trim', explode("\n", $field['options'] ?? '')));
-                                    @endphp
+                                @elseif($field['type'] === 'select')
                                     <select
-                                        id="field_{{ $fieldKey }}"
-                                        name="{{ $fieldKey }}"
-                                        @if($isRequired) required @endif
+                                        id="field_{{ $field['key'] }}"
+                                        name="{{ $field['key'] }}"
+                                        @if($field['required']) required @endif
                                         class="block w-full rounded-xl border border-surface-container-high bg-surface text-on-surface px-4 py-3 focus:border-primary focus:ring-2 focus:ring-primary/20 text-sm transition"
-                                        :class="errors[@js($fieldKey)] ? 'border-error focus:border-error focus:ring-error/20' : ''"
+                                        :class="errors[@js($field['key'])] ? 'border-error focus:border-error focus:ring-error/20' : ''"
                                     >
-                                        <option value="">{{ $fieldPlaceholder ?: '-- ' . __('forms.select_form') . ' --' }}</option>
-                                        @foreach($options as $opt)
+                                        <option value="">{{ $field['placeholder'] ?: '-- '.__('forms.select_form').' --' }}</option>
+                                        @foreach($field['options'] as $opt)
                                             <option value="{{ $opt }}">{{ $opt }}</option>
                                         @endforeach
                                     </select>
 
-                                @elseif($fieldType === 'radio')
-                                    @php
-                                        $options = array_filter(array_map('trim', explode("\n", $field['options'] ?? '')));
-                                    @endphp
+                                @elseif($field['type'] === 'radio')
                                     <div class="mt-2 flex flex-wrap gap-4">
-                                        @foreach($options as $optIdx => $opt)
+                                        @foreach($field['options'] as $optIdx => $opt)
                                             <label class="inline-flex items-center text-sm text-on-surface cursor-pointer">
-                                                <input 
-                                                    type="radio" 
-                                                    name="{{ $fieldKey }}" 
-                                                    value="{{ $opt }}" 
-                                                    class="h-4 w-4 text-primary border-surface-container-high focus:ring-primary" 
-                                                    @if($isRequired && $optIdx === 0) required @endif
+                                                <input
+                                                    type="radio"
+                                                    name="{{ $field['key'] }}"
+                                                    value="{{ $opt }}"
+                                                    class="h-4 w-4 text-primary border-surface-container-high focus:ring-primary"
+                                                    @if($field['required'] && $optIdx === 0) required @endif
                                                 />
                                                 <span class="ml-2 font-body-sm">{{ $opt }}</span>
                                             </label>
                                         @endforeach
                                     </div>
 
-                                @elseif($fieldType === 'checkbox')
-                                    @php
-                                        $options = array_filter(array_map('trim', explode("\n", $field['options'] ?? '')));
-                                    @endphp
-                                    @if(count($options) > 0)
+                                @elseif($field['type'] === 'checkbox')
+                                    @if(!empty($field['options']))
                                         <div class="mt-2 flex flex-wrap gap-4">
-                                            @foreach($options as $opt)
+                                            @foreach($field['options'] as $opt)
                                                 <label class="inline-flex items-center text-sm text-on-surface cursor-pointer">
-                                                    <input 
-                                                        type="checkbox" 
-                                                        name="{{ $fieldKey }}[]" 
-                                                        value="{{ $opt }}" 
-                                                        class="h-4 w-4 rounded text-primary border-surface-container-high focus:ring-primary" 
+                                                    <input
+                                                        type="checkbox"
+                                                        name="{{ $field['key'] }}[]"
+                                                        value="{{ $opt }}"
+                                                        class="h-4 w-4 rounded text-primary border-surface-container-high focus:ring-primary"
                                                     />
                                                     <span class="ml-2 font-body-sm">{{ $opt }}</span>
                                                 </label>
@@ -225,50 +174,48 @@
                                     @else
                                         <div class="mt-2">
                                             <label class="inline-flex items-center text-sm text-on-surface cursor-pointer">
-                                                <input 
-                                                    type="checkbox" 
-                                                    name="{{ $fieldKey }}" 
-                                                    value="1" 
-                                                    class="h-4 w-4 rounded text-primary border-surface-container-high focus:ring-primary" 
-                                                    @if($isRequired) required @endif
+                                                <input
+                                                    type="checkbox"
+                                                    name="{{ $field['key'] }}"
+                                                    value="1"
+                                                    class="h-4 w-4 rounded text-primary border-surface-container-high focus:ring-primary"
+                                                    @if($field['required']) required @endif
                                                 />
-                                                <span class="ml-2 font-body-sm">{{ $fieldPlaceholder ?: $fieldLabel }}</span>
+                                                <span class="ml-2 font-body-sm">{{ $field['placeholder'] ?: $field['label'] }}</span>
                                             </label>
                                         </div>
                                     @endif
 
-                                @elseif($fieldType === 'file')
+                                @elseif($field['type'] === 'file')
                                     <div class="mt-1">
                                         <input
-                                            id="field_{{ $fieldKey }}"
+                                            id="field_{{ $field['key'] }}"
                                             type="file"
-                                            name="{{ $fieldKey }}"
-                                            @if($isRequired) required @endif
-                                            @if(!empty($field['allowed_types']))
-                                                accept="{{ '.' . str_replace([' ', ','], ['', ',.'], $field['allowed_types']) }}"
-                                            @endif
+                                            name="{{ $field['key'] }}"
+                                            @if($field['required']) required @endif
+                                            @if($field['acceptAttr'] !== '') accept="{{ $field['acceptAttr'] }}" @endif
                                             class="block w-full text-xs sm:text-sm text-on-surface-variant border border-surface-container-high rounded-xl p-2 bg-surface file:mr-3 sm:file:mr-4 file:py-1.5 sm:file:py-2 file:px-3 sm:file:px-4 file:rounded-lg file:border-0 file:text-xs sm:file:text-sm file:font-semibold file:bg-surface-container file:text-primary hover:file:bg-surface-container-high cursor-pointer"
                                         />
-                                        @if(!empty($field['allowed_types']))
-                                            <p class="mt-1 text-xs text-on-surface-variant break-words">{{ $field['allowed_types'] }}</p>
+                                        @if($field['allowedTypes'] !== '')
+                                            <p class="mt-1 text-xs text-on-surface-variant break-words">{{ $field['allowedTypes'] }}</p>
                                         @endif
                                     </div>
 
                                 @else
                                     <input
-                                        id="field_{{ $fieldKey }}"
-                                        type="{{ in_array($fieldType, ['email', 'tel', 'number', 'date']) ? $fieldType : 'text' }}"
-                                        name="{{ $fieldKey }}"
-                                        placeholder="{{ $fieldPlaceholder }}"
-                                        @if($isRequired) required @endif
+                                        id="field_{{ $field['key'] }}"
+                                        type="{{ $field['inputType'] }}"
+                                        name="{{ $field['key'] }}"
+                                        placeholder="{{ $field['placeholder'] }}"
+                                        @if($field['required']) required @endif
                                         class="block w-full rounded-xl border border-surface-container-high bg-surface text-on-surface px-4 py-3 placeholder:text-on-surface-variant/50 focus:border-primary focus:ring-2 focus:ring-primary/20 text-sm transition"
-                                        :class="errors[@js($fieldKey)] ? 'border-error focus:border-error focus:ring-error/20' : ''"
+                                        :class="errors[@js($field['key'])] ? 'border-error focus:border-error focus:ring-error/20' : ''"
                                     />
                                 @endif
 
                                 {{-- Field Error --}}
-                                <template x-if="errors[@js($fieldKey)]">
-                                    <p class="mt-1 text-xs text-error font-medium" x-text="errors[@js($fieldKey)][0]"></p>
+                                <template x-if="errors[@js($field['key'])]">
+                                    <p class="mt-1 text-xs text-error font-medium" x-text="errors[@js($field['key'])][0]"></p>
                                 </template>
                             </div>
                         @endforeach
@@ -300,12 +247,12 @@
                             :disabled="isSubmitting"
                             class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary text-on-primary font-label-md font-semibold hover:bg-primary-container shadow-md hover:shadow-lg transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
                         >
-                            <svg 
-                                x-show="isSubmitting" 
-                                x-cloak 
-                                class="animate-spin -ml-1 mr-2 h-4 w-4 text-on-primary" 
-                                xmlns="http://www.w3.org/2000/svg" 
-                                fill="none" 
+                            <svg
+                                x-show="isSubmitting"
+                                x-cloak
+                                class="animate-spin -ml-1 mr-2 h-4 w-4 text-on-primary"
+                                xmlns="http://www.w3.org/2000/svg"
+                                fill="none"
                                 viewBox="0 0 24 24"
                             >
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
