@@ -123,6 +123,14 @@ class BlockRendererRegistry
             $context->collector->addJsonLd($jsonLdArray);
         }
 
+        $viewData = array_merge([
+            'data' => $rawData,
+            'block' => $blockData,
+            'page' => $context->page,
+            'locale' => $context->locale,
+            'inSection' => $context->inSection,
+        ], $viewData);
+
         $viewData['_celios_prepared'] = true;
         $viewData['_shouldRender'] = $shouldRender;
         $viewData['jsonLd'] = AbstractBlockRenderer::encodeJsonLd($jsonLdArray);

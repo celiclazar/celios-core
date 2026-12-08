@@ -256,6 +256,14 @@ class ContentRenderer
 
         $localCollector->incrementBlocks(1);
 
+        $viewData = array_merge([
+            'data' => $rawData,
+            'block' => $blockData,
+            'page' => $localContext->page,
+            'locale' => $localContext->locale,
+            'inSection' => $localContext->inSection,
+        ], $viewData);
+
         $viewData['_celios_prepared'] = true;
         $viewData['_shouldRender'] = true;
         $viewData['jsonLd'] = AbstractBlockRenderer::encodeJsonLd($jsonLdArray);
