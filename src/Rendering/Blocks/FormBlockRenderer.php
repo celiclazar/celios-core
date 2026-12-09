@@ -78,7 +78,7 @@ class FormBlockRenderer extends AbstractBlockRenderer
         return [ContentCacheManager::DOMAIN_FORMS];
     }
 
-    /** @var array<string, string> */
+    /** @var array<int, string> */
     private const FIELD_COL_SPANS = [
         '6' => 'col-span-12 md:col-span-6',
         '4' => 'col-span-12 sm:col-span-6 md:col-span-4',

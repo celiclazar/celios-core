@@ -1,0 +1,93 @@
+/*
+ * Celios CMS - Tailwind v4 @theme tokens for projects without tailwind.config.js.
+ * Included automatically in generated resources/css/celios.css when no tailwind.config.* exists.
+ * Theme-specific [data-frontend-theme="..."] rules in celios-themes.css override these CSS variables.
+ */
+@theme {
+    /* Colors (Ocean Blue defaults; dynamically overridden by [data-frontend-theme]) */
+    --color-surface: #f9f9ff;
+    --color-surface-bright: #f9f9ff;
+    --color-surface-dim: #c9daff;
+    --color-surface-container-lowest: #ffffff;
+    --color-surface-container-low: #f0f3ff;
+    --color-surface-container: #e8eeff;
+    --color-surface-container-high: #dfe8ff;
+    --color-surface-container-highest: #d6e3ff;
+    --color-surface-variant: #d6e3ff;
+    --color-surface-tint: #2a5fa8;
+
+    --color-on-surface: #1c3255;
+    --color-on-surface-variant: #4a5f85;
+    --color-on-background: #1c3255;
+    --color-inverse-surface: #040e20;
+    --color-inverse-on-surface: #929db5;
+
+    --color-primary: #2a5fa8;
+    --color-primary-dim: #19529b;
+    --color-primary-container: #a1c2ff;
+    --color-on-primary: #f8f8ff;
+    --color-on-primary-container: #003b7a;
+    --color-primary-fixed: #a1c2ff;
+    --color-primary-fixed-dim: #89b4ff;
+    --color-on-primary-fixed: #002754;
+    --color-on-primary-fixed-variant: #00448a;
+    --color-inverse-primary: #80aefd;
+
+    --color-secondary: #406755;
+    --color-secondary-dim: #345b49;
+    --color-secondary-container: #cffbe3;
+    --color-on-secondary: #e6fff0;
+    --color-on-secondary-container: #3b6250;
+    --color-secondary-fixed: #cffbe3;
+    --color-secondary-fixed-dim: #c1ecd5;
+    --color-on-secondary-fixed: #284f3e;
+    --color-on-secondary-fixed-variant: #456c5a;
+
+    --color-tertiary: #006d46;
+    --color-tertiary-dim: #00603d;
+    --color-tertiary-container: #95fdc4;
+    --color-on-tertiary: #e6ffed;
+    --color-on-tertiary-container: #00623e;
+    --color-tertiary-fixed: #95fdc4;
+    --color-tertiary-fixed-dim: #87efb7;
+    --color-on-tertiary-fixed: #004d30;
+    --color-on-tertiary-fixed-variant: #006d46;
+
+    --color-outline: #667ba2;
+    --color-outline-variant: #9db2dd;
+
+    --color-error: #ac3434;
+    --color-error-dim: #70030f;
+    --color-error-container: #f56965;
+    --color-on-error: #fff7f6;
+    --color-on-error-container: #65000b;
+
+    /* Spacing */
+    --spacing-space-1: 0.25rem;
+    --spacing-space-2: 0.5rem;
+    --spacing-space-3: 0.75rem;
+    --spacing-space-4: 1rem;
+    --spacing-space-5: 1.25rem;
+    --spacing-space-6: 1.5rem;
+    --spacing-space-8: 2rem;
+    --spacing-space-10: 2.5rem;
+    --spacing-space-12: 3rem;
+    --spacing-space-16: 4rem;
+    --spacing-gutter-sm: 1rem;
+    --spacing-gutter-md: 1.5rem;
+    --spacing-gutter-lg: 2rem;
+    --spacing-max-content-width: 80rem;
+
+    /* Font families */
+    --font-body-md: "Inter", sans-serif;
+    --font-body-lg: "Inter", sans-serif;
+    --font-body-sm: "Inter", sans-serif;
+    --font-label-xs: "Inter", sans-serif;
+    --font-label-sm: "Inter", sans-serif;
+    --font-label-md: "Inter", sans-serif;
+    --font-headline-sm: "Inter", sans-serif;
+    --font-headline-md: "Inter", sans-serif;
+    --font-headline-lg: "Inter", sans-serif;
+    --font-display-lg: "Inter", sans-serif;
+    --font-code-sm: "Inter", monospace;
+}

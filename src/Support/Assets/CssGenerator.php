@@ -74,6 +74,13 @@ class CssGenerator
             $lines[] = "@import '".$this->relative($dir, $path)."';";
         }
 
+        if ($target === CeliosAssets::FRONTEND && $this->tailwindConfigFilename() === null) {
+            $tokensPath = dirname(__DIR__, 3).'/resources/css/frontend/celios-tokens.css';
+            if (File::exists($tokensPath)) {
+                $lines[] = "@import '".$this->relative($dir, $tokensPath)."';";
+            }
+        }
+
         if ($target === CeliosAssets::ADMIN) {
             $lines[] = '';
             $lines[] = '@variant dark (&:where(.dark, .dark *));';
@@ -152,7 +159,7 @@ class CssGenerator
     {
         ['path' => $path, 'stub' => $stub] = $this->stubPaths()[$target];
 
-        $new = File::get($stub);
+        $new = $this->prepareStubContent($target, File::get($stub));
         $backup = null;
         $preserved = false;
 
@@ -202,6 +209,13 @@ class CssGenerator
         foreach ([CeliosAssets::ADMIN, CeliosAssets::FRONTEND] as $target) {
             foreach ($this->assets->imports($target) as $import) {
                 $parts[] = $import.'@'.(File::exists($import) ? (string) sha1_file($import) : '');
+            }
+        }
+
+        if ($this->tailwindConfigFilename() === null) {
+            $tokensPath = dirname(__DIR__, 3).'/resources/css/frontend/celios-tokens.css';
+            if (File::exists($tokensPath)) {
+                $parts[] = $tokensPath.'@'.(string) sha1_file($tokensPath);
             }
         }
 
@@ -276,6 +290,46 @@ class CssGenerator
         }
 
         return (string) $latest;
+    }
+
+    /**
+     * Locate a host Tailwind v3-style config file if the project uses one.
+     */
+    public function tailwindConfigFilename(): ?string
+    {
+        foreach (['tailwind.config.js', 'tailwind.config.cjs', 'tailwind.config.mjs', 'tailwind.config.ts'] as $filename) {
+            if (File::exists(base_path($filename))) {
+                return $filename;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Adapt stub directives to the host project (e.g. omit @config when no tailwind.config.* exists).
+     */
+    public function prepareStubContent(string $target, string $stubContent): string
+    {
+        if ($target !== CeliosAssets::FRONTEND) {
+            return $stubContent;
+        }
+
+        $tailwindConfig = $this->tailwindConfigFilename();
+
+        if ($tailwindConfig !== null) {
+            return str_replace(
+                '@config "../../tailwind.config.js";',
+                '@config "../../'.$tailwindConfig.'";',
+                $stubContent
+            );
+        }
+
+        return preg_replace(
+            '/\R?@config\s+["\']\.\.\/\.\.\/tailwind\.config\.js["\'];\R?/',
+            "\n",
+            $stubContent
+        ) ?? $stubContent;
     }
 
     protected function projectPart(string $content): ?string

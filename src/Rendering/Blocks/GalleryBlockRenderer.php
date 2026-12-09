@@ -9,7 +9,7 @@ use Celios\Core\Rendering\Support\PrefetchBag;
 
 class GalleryBlockRenderer extends AbstractBlockRenderer
 {
-    /** @var array<string, string> */
+    /** @var array<int, string> */
     private const COLUMN_MAP = [
         '2' => 'grid-cols-1 sm:grid-cols-2',
         '4' => 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4',

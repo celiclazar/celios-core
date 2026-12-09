@@ -239,7 +239,9 @@ class ContentCacheManager
         }
 
         try {
-            return $this->memoizedBrandIds[$memoKey] = (int) (Brand::current()?->id ?? 0);
+            $brand = Brand::current();
+
+            return $this->memoizedBrandIds[$memoKey] = $brand !== null ? (int) $brand->id : 0;
         } catch (\Throwable) {
             return 0;
         }
