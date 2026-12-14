@@ -11,6 +11,8 @@
     );
     $needsSlider = $rendered->needsSlider();
     $needsLightbox = $rendered->needsLightbox();
+    $pageBlocks = is_array($content ?? null) && $content !== [] ? $content : (is_array($page->content ?? null) ? $page->content : []);
+    $hasCosmicHero = collect($pageBlocks)->contains(fn ($block): bool => is_array($block) && ($block['type'] ?? null) === 'hero_showcase');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', $currentLocale) }}" class="{{ is_dark_frontend_theme() ? 'dark' : '' }}" data-frontend-theme="{{ setting('frontend_theme', 'ocean') }}">
@@ -64,8 +66,13 @@
 @include('partials.nav', ['currentPage' => $page])
 
 {{-- Main Page Content --}}
-<main class="w-full flex-1 flex flex-col">
-    <x-celios::content :content="$rendered" />
+<main class="w-full flex-1 flex flex-col relative {{ $hasCosmicHero ? 'overflow-x-clip' : '' }}">
+    @if($hasCosmicHero)
+        @include('partials.cosmic-backdrop')
+    @endif
+    <div class="relative z-10 w-full flex-1 flex flex-col">
+        <x-celios::content :content="$rendered" />
+    </div>
 </main>
 
 {{-- Footer --}}

@@ -1,85 +1,121 @@
-<div class="relative w-full overflow-hidden">
-    <div class="absolute -top-24 right-1/4 w-[32rem] h-[32rem] bg-secondary-container/25 rounded-full blur-3xl pointer-events-none -z-10"></div>
-    <div class="absolute top-96 -left-24 w-96 h-96 bg-primary-fixed/30 rounded-full blur-3xl pointer-events-none -z-10"></div>
+@php
+    $isSr = ($locale ?? app()->getLocale()) === 'sr';
+    $isIt = ($locale ?? app()->getLocale()) === 'it';
+    $liveTitle = $isSr ? 'Prolećna kolekcija' : ($isIt ? 'Collezione primavera' : 'Spring collection');
+    $liveBadge = $isSr ? 'Objavljeno' : ($isIt ? 'Online' : 'Live');
+@endphp
 
-    <section class="pt-space-8 pb-space-12 sm:pt-space-12 sm:pb-space-16 max-w-max-content-width mx-auto px-gutter-md sm:px-gutter-lg w-full">
-        <div class="flex flex-col items-center text-center max-w-4xl mx-auto gap-space-6">
-            <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-space-3">
-                @if($badgeText !== '')
-                    <div class="inline-flex items-center gap-space-2 px-space-3 py-1 rounded-full bg-surface-container text-primary font-label-xs text-label-xs font-semibold shadow-sm border border-surface-container-high/60 max-w-full break-words">
-                        <span class="w-2 h-2 rounded-full bg-primary shrink-0 animate-ping"></span>
-                        <span class="uppercase tracking-wider break-words">{{ $badgeText }}</span>
-                    </div>
-                @endif
-                @if($badgeVersion !== '')
-                    <span class="font-label-xs text-label-xs text-on-surface-variant bg-surface-container-lowest border border-surface-container px-space-3 py-1 rounded-full font-medium break-words">
-                        {{ $badgeVersion }}
-                    </span>
-                @endif
-                @if($badgeBuild !== '')
-                    <div class="hidden sm:flex items-center gap-1 font-code-sm text-code-sm text-on-surface-variant/80">
-                        <span class="material-symbols-outlined text-sm text-tertiary">commit</span>
-                        <span>{{ $badgeBuild }}</span>
-                    </div>
-                @endif
-            </div>
-
-            <h1 class="font-display-lg text-3xl sm:text-4xl md:text-5xl lg:text-[56px] text-on-surface tracking-tight leading-[1.15] sm:leading-[1.12] font-bold break-words">
-                {{ $heading }}
-                @if($highlighted !== '')
-                    <span class="text-primary underline decoration-primary/30 underline-offset-4 sm:underline-offset-8">{{ $highlighted }}</span>
-                @endif
-            </h1>
-
-            @if($subtitle !== '')
-                <p class="font-body-lg text-base sm:text-lg md:text-xl text-on-surface-variant max-w-3xl leading-relaxed break-words">
-                    {{ $subtitle }}
-                </p>
-            @endif
-
-            <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-3 sm:gap-space-3 pt-space-2 w-full sm:w-auto">
-                @if($primaryText !== '')
-                    <a href="{{ $primaryUrl }}" class="w-full sm:w-auto inline-flex items-center justify-center gap-space-2 px-space-6 py-3.5 rounded-xl bg-primary text-on-primary font-label-md text-label-md font-semibold hover:bg-primary-container shadow-md hover:shadow-lg transition-all active:scale-[0.98]">
-                        <span class="material-symbols-outlined text-xl text-on-primary">admin_panel_settings</span>
-                        <span>{{ $primaryText }}</span>
-                    </a>
-                @endif
-                @if($secondaryText !== '')
-                    <a class="w-full sm:w-auto inline-flex items-center justify-center gap-space-2 px-space-5 py-3.5 rounded-xl bg-surface-container-lowest border border-surface-container-high text-on-surface font-label-md text-label-md font-semibold hover:bg-surface-container-low shadow-sm transition-all" href="{{ $secondaryUrl }}">
-                        <span class="material-symbols-outlined text-primary text-xl">layers</span>
-                        <span>{{ $secondaryText }}</span>
-                    </a>
-                @endif
-                @if($tertiaryText !== '')
-                    <a class="w-full sm:w-auto inline-flex items-center justify-center gap-space-2 px-space-4 py-3.5 rounded-xl text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" href="{{ $tertiaryUrl }}">
-                        <span class="material-symbols-outlined text-lg">arrow_downward</span>
-                        <span>{{ $tertiaryText }}</span>
-                    </a>
-                @endif
-            </div>
-
-            @if(!empty($metrics))
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-space-4 w-full pt-space-6 sm:pt-space-8 text-left">
-                    @foreach($metrics as $metric)
-                        <div class="p-4 sm:p-space-5 rounded-2xl bg-surface-container-lowest border border-surface-container-high/50 shadow-sm flex flex-col justify-between">
-                            <span class="font-label-xs text-label-xs text-outline uppercase tracking-wider font-semibold">
-                                {{ $metric['label'] ?? '' }}
-                            </span>
-                            <div class="flex flex-wrap items-baseline gap-space-2 mt-space-2">
-                                <span class="text-2xl sm:text-3xl font-bold text-on-surface font-display-lg">{{ $metric['value'] ?? '' }}</span>
-                                @if(!empty($metric['badge']))
-                                    <span class="font-label-xs text-label-xs text-on-tertiary-fixed-variant bg-tertiary-fixed px-space-1.5 py-0.5 rounded font-medium">
-                                        {{ $metric['badge'] }}
-                                    </span>
-                                @endif
-                            </div>
-                            @if(!empty($metric['note']))
-                                <span class="font-body-sm text-body-sm text-on-surface-variant mt-1.5 break-words">{{ $metric['note'] }}</span>
-                            @endif
-                        </div>
-                    @endforeach
-                </div>
-            @endif
+<!-- HERO (CELLS) -->
+<section id="top" class="relative w-full">
+    <div class="max-w-max-content-width mx-auto px-gutter-md sm:px-gutter-lg py-16 sm:py-20 lg:py-24 relative">
+        <!-- Hero Rotating Orbit Ring -->
+        <div aria-hidden="true" class="celios-orb-slow pointer-events-none absolute -right-[180px] -top-[120px] w-[720px] h-[720px] rounded-full border border-surface-container-high opacity-50 dark:opacity-100">
+            <div class="absolute left-1/2 -top-1 -ml-1 w-2 h-2 rounded-full bg-primary"></div>
         </div>
-    </section>
-</div>
+
+        <div class="relative z-10 flex flex-col lg:flex-row items-center gap-12 lg:gap-16">
+            <!-- Left Copy -->
+            <div class="flex-1 min-w-0 w-full">
+                <h1 class="celios-rise text-4xl sm:text-5xl lg:text-[64px] lg:leading-[68px] font-semibold tracking-[-0.035em] text-on-surface break-words">
+                    {{ $heading }}@if($highlighted !== '') <span class="text-primary">{{ $highlighted }}</span>@endif
+                </h1>
+
+                @if($subtitle !== '')
+                    <p class="celios-rise-delay-1 mt-6 text-lg sm:text-[19px] sm:leading-[30px] text-on-surface-variant max-w-[500px] break-words">
+                        {{ $subtitle }}
+                    </p>
+                @endif
+
+                @if($primaryText !== '' || $secondaryText !== '')
+                    <div class="celios-rise-delay-2 flex flex-wrap items-center gap-3 mt-9">
+                        @if($primaryText !== '')
+                            <a href="{{ $primaryUrl }}"
+                               class="inline-flex items-center justify-center bg-primary text-on-primary font-semibold text-[15px] px-6 py-3.5 rounded-lg transition-all duration-200 hover:-translate-y-px hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">
+                                {{ $primaryText }}
+                            </a>
+                        @endif
+                        @if($secondaryText !== '')
+                            <a href="{{ $secondaryUrl }}"
+                               class="inline-flex items-center justify-center bg-surface-container border border-outline-variant text-on-surface font-medium text-[15px] px-6 py-[13px] rounded-lg transition-all duration-200 hover:-translate-y-px hover:bg-surface-container-highest focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+                                {{ $secondaryText }}
+                            </a>
+                        @endif
+                    </div>
+                @endif
+            </div>
+
+            <!-- Right 4x3 Animated Bento Cells Grid -->
+            <div aria-hidden="true" class="relative w-full lg:w-[560px] shrink-0 grid grid-cols-4 grid-rows-[repeat(3,100px)] sm:grid-rows-[repeat(3,112px)] gap-2.5">
+                <!-- Cell 1: Document Title & Lines -->
+                <div class="celios-cell celios-pop col-span-2 row-span-1 p-4 flex flex-col justify-center gap-2 overflow-hidden" style="animation-delay:0.2s">
+                    <div class="h-3 w-[70%] rounded bg-on-surface"></div>
+                    <div class="h-1.5 w-[95%] rounded-full bg-outline-variant"></div>
+                    <div class="h-1.5 w-[60%] rounded-full bg-outline-variant"></div>
+                </div>
+
+                <!-- Cell 2: Image Block -->
+                <div class="celios-cell celios-pop col-span-1 row-span-1 p-4 overflow-hidden" style="animation-delay:0.35s">
+                    <div class="relative h-full w-full">
+                        <div class="absolute right-1.5 top-1.5 w-3.5 h-3.5 rounded-full bg-primary"></div>
+                        <div class="absolute inset-x-0 bottom-0 h-[34px] rounded-md bg-surface-container-highest"></div>
+                    </div>
+                </div>
+
+                <!-- Cell 3: Tall Article Skeleton -->
+                <div class="celios-cell celios-pop col-span-1 row-span-2 p-4 flex flex-col justify-center gap-2 overflow-hidden" style="animation-delay:0.5s">
+                    <div class="h-2.5 w-1/2 rounded bg-on-surface"></div>
+                    <div class="h-1.5 w-full rounded-full bg-outline-variant"></div>
+                    <div class="h-1.5 w-[90%] rounded-full bg-outline-variant"></div>
+                    <div class="h-1.5 w-full rounded-full bg-outline-variant"></div>
+                    <div class="h-1.5 w-[70%] rounded-full bg-outline-variant"></div>
+                    <div class="h-1.5 w-[95%] rounded-full bg-outline-variant"></div>
+                    <div class="h-1.5 w-[40%] rounded-full bg-outline-variant"></div>
+                    <div class="h-1.5 w-full rounded-full bg-outline-variant"></div>
+                    <div class="h-1.5 w-[80%] rounded-full bg-outline-variant"></div>
+                </div>
+
+                <!-- Cell 4: Emerald Action Button -->
+                <div class="celios-cell celios-pop col-span-1 row-span-1 p-4 flex flex-col justify-center overflow-hidden" style="animation-delay:0.65s">
+                    <div class="h-[30px] w-4/5 rounded-lg bg-primary"></div>
+                </div>
+
+                <!-- Cell 5: Multilingual Locales -->
+                <div class="celios-cell celios-pop col-span-2 row-span-1 p-4 flex flex-col justify-center gap-2 overflow-hidden" style="animation-delay:0.8s">
+                    <div class="flex items-center gap-3.5 text-[13px] font-semibold text-on-surface-variant">
+                        <span class="text-on-surface">EN</span>
+                        <span>SR</span>
+                        <span>DE</span>
+                        <span>FR</span>
+                    </div>
+                    <div class="h-1.5 w-4/5 rounded-full bg-outline-variant"></div>
+                </div>
+
+                <!-- Cell 6: Spinning Orbit Core -->
+                <div class="celios-cell celios-pop col-span-1 row-span-1 p-4 overflow-hidden" style="animation-delay:0.95s">
+                    <div class="relative h-full w-full">
+                        <div class="celios-orb absolute inset-1.5">
+                            <div class="absolute left-1/2 -top-[3px] -ml-[3px] w-1.5 h-1.5 rounded-full bg-on-surface-variant"></div>
+                        </div>
+                        <div class="absolute left-1/2 top-1/2 -ml-3 -mt-3 w-6 h-6 rounded-full bg-primary"></div>
+                    </div>
+                </div>
+
+                <!-- Cell 7: Live Status -->
+                <div class="celios-cell celios-pop col-span-2 row-span-1 p-4 flex flex-col justify-center gap-2 overflow-hidden" style="animation-delay:1.1s">
+                    <div class="flex items-center justify-between gap-2 text-[13px]">
+                        <span class="text-on-surface truncate">{{ $liveTitle }}</span>
+                        <span class="text-primary font-medium shrink-0">{{ $liveBadge }}</span>
+                    </div>
+                    <div class="h-1.5 w-[60%] rounded-full bg-outline-variant"></div>
+                </div>
+
+                <!-- Cell 8: Active Toggle Switch -->
+                <div class="celios-cell celios-pop col-span-1 row-span-1 p-4 flex items-center justify-start overflow-hidden" style="animation-delay:1.25s">
+                    <div class="w-10 h-[22px] rounded-full bg-primary relative">
+                        <div class="absolute right-[3px] top-[3px] w-4 h-4 rounded-full bg-on-primary"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

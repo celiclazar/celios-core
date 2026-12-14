@@ -3,6 +3,7 @@
 namespace Celios\Core\Filament\Pages;
 
 use BackedEnum;
+use Celios\Core\Filament\Helpers\TranslatableTabs;
 use Celios\Core\Filament\Traits\HasModuleToggle;
 use Celios\Core\Models\Menu;
 use Celios\Core\Models\Setting;
@@ -14,10 +15,13 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -75,8 +79,23 @@ class ThemeSettingsPage extends Page
             $menuLocationsState[$locKey] = $locations[$locKey] ?? null;
         }
 
+        $rawCtaLabel = setting('header_cta_label', '');
+        $ctaLabelState = [];
+        if (is_string($rawCtaLabel) && trim($rawCtaLabel) !== '') {
+            $decoded = json_decode($rawCtaLabel, true);
+            if (is_array($decoded)) {
+                $ctaLabelState = $decoded;
+            } else {
+                $defaultLocale = function_exists('default_locale') ? default_locale() : config('locales.default', 'sr');
+                $ctaLabelState[$defaultLocale] = $rawCtaLabel;
+            }
+        }
+
         $this->form->fill([
             'menu_locations' => $menuLocationsState,
+            'header_cta_label' => $ctaLabelState,
+            'header_cta_url' => (string) setting('header_cta_url', ''),
+            'header_cta_new_tab' => (bool) setting('header_cta_new_tab', '0'),
             'admin_theme' => setting('admin_theme', 'ocean'),
             'frontend_theme' => setting('frontend_theme', 'ocean'),
         ]);
@@ -231,6 +250,30 @@ class ThemeSettingsPage extends Page
                             ->schema($locationFields),
                     ]),
 
+                Section::make(__('themes.header_cta_section'))
+                    ->description(__('themes.header_cta_description'))
+                    ->schema([
+                        Tabs::make('header_cta_label_tabs')
+                            ->tabs(TranslatableTabs::make(fn (string $lang): array => [
+                                TextInput::make("header_cta_label.{$lang}")
+                                    ->label(__('themes.header_cta_label'))
+                                    ->placeholder(__('themes.header_cta_label_placeholder'))
+                                    ->maxLength(60),
+                            ])),
+
+                        Grid::make(2)
+                            ->schema([
+                                TextInput::make('header_cta_url')
+                                    ->label(__('themes.header_cta_url'))
+                                    ->placeholder(__('themes.header_cta_url_placeholder'))
+                                    ->maxLength(500),
+
+                                Toggle::make('header_cta_new_tab')
+                                    ->label(__('themes.header_cta_new_tab'))
+                                    ->inline(false),
+                            ]),
+                    ]),
+
                 Section::make(__('themes.admin_palette'))
                     ->description(__('themes.admin_palette_description'))
                     ->schema([
@@ -274,7 +317,37 @@ class ThemeSettingsPage extends Page
             Cache::forget('setting.theme_menu_locations');
         }
 
-        // 2. Save admin and frontend color tokens
+        // 2. Save optional header CTA button settings
+        $rawCtaLabels = $formData['header_cta_label'] ?? [];
+        $cleanedCtaLabels = [];
+        if (is_array($rawCtaLabels)) {
+            foreach ($rawCtaLabels as $lang => $label) {
+                $trimmed = is_string($label) ? trim($label) : '';
+                if ($trimmed !== '') {
+                    $cleanedCtaLabels[(string) $lang] = $trimmed;
+                }
+            }
+        }
+
+        Setting::updateOrCreate(
+            ['key' => 'header_cta_label'],
+            ['value' => empty($cleanedCtaLabels) ? '' : json_encode($cleanedCtaLabels, JSON_UNESCAPED_UNICODE), 'type' => 'json']
+        );
+        Cache::forget('setting.header_cta_label');
+
+        Setting::updateOrCreate(
+            ['key' => 'header_cta_url'],
+            ['value' => trim((string) ($formData['header_cta_url'] ?? '')), 'type' => 'text']
+        );
+        Cache::forget('setting.header_cta_url');
+
+        Setting::updateOrCreate(
+            ['key' => 'header_cta_new_tab'],
+            ['value' => ! empty($formData['header_cta_new_tab']) ? '1' : '0', 'type' => 'boolean']
+        );
+        Cache::forget('setting.header_cta_new_tab');
+
+        // 3. Save admin and frontend color tokens
         foreach (['admin_theme', 'frontend_theme'] as $colorKey) {
             Setting::updateOrCreate(
                 ['key' => $colorKey],

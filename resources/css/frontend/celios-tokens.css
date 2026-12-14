@@ -3,6 +3,8 @@
  * Included automatically in generated resources/css/celios.css when no tailwind.config.* exists.
  * Theme-specific [data-frontend-theme="..."] rules in celios-themes.css override these CSS variables.
  */
+@variant dark (&:where(.dark, .dark *));
+
 @theme {
     /* Colors (Ocean Blue defaults; dynamically overridden by [data-frontend-theme]) */
     --color-surface: #f9f9ff;
@@ -79,6 +81,7 @@
     --spacing-max-content-width: 80rem;
 
     /* Font families */
+    --font-sans: "Inter", "Figtree", ui-sans-serif, system-ui, sans-serif;
     --font-body-md: "Inter", sans-serif;
     --font-body-lg: "Inter", sans-serif;
     --font-body-sm: "Inter", sans-serif;

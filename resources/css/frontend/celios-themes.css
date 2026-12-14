@@ -203,27 +203,27 @@
    Theme 4: The Modern Builder
    -------------------------------------------------------------------------- */
 [data-frontend-theme="modern-builder"] {
-    --color-surface: #18181b;
-    --color-surface-bright: #27272a;
-    --color-surface-dim: #09090b;
-    --color-surface-container-lowest: #050507;
-    --color-surface-container-low: #111114;
-    --color-surface-container: #18181b;
-    --color-surface-container-high: #27272a;
-    --color-surface-container-highest: #3f3f46;
-    --color-surface-variant: #27272a;
+    --color-surface: #090a0c;
+    --color-surface-bright: #18191d;
+    --color-surface-dim: #050507;
+    --color-surface-container-lowest: #0d0e11;
+    --color-surface-container-low: #111215;
+    --color-surface-container: #18191d;
+    --color-surface-container-high: #1c1d22;
+    --color-surface-container-highest: #22242a;
+    --color-surface-variant: #272930;
     --color-surface-tint: #10b981;
 
-    --color-on-surface: #f4f4f5;
-    --color-on-surface-variant: #a1a1aa;
-    --color-on-background: #f4f4f5;
-    --color-inverse-surface: #f4f4f5;
-    --color-inverse-on-surface: #18181b;
+    --color-on-surface: #f8fafc;
+    --color-on-surface-variant: #94a3b8;
+    --color-on-background: #f8fafc;
+    --color-inverse-surface: #f8fafc;
+    --color-inverse-on-surface: #090a0c;
 
     --color-primary: #10b981;
     --color-primary-dim: #059669;
     --color-primary-container: #064e3b;
-    --color-on-primary: #ffffff;
+    --color-on-primary: #090a0c;
     --color-on-primary-container: #d1fae5;
     --color-primary-fixed: #a7f3d0;
     --color-primary-fixed-dim: #6ee7b7;
@@ -251,14 +251,188 @@
     --color-on-tertiary-fixed: #022c22;
     --color-on-tertiary-fixed-variant: #064e3b;
 
-    --color-outline: #3f3f46;
-    --color-outline-variant: #27272a;
+    --color-outline: #3b3e47;
+    --color-outline-variant: #272930;
 
     --color-error: #f87171;
     --color-error-dim: #ef4444;
     --color-error-container: #7f1d1d;
     --color-on-error: #450a0a;
     --color-on-error-container: #fee2e2;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+@keyframes celios-rise {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes celios-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.9) translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes celios-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes celios-fly {
+    0% {
+        opacity: 0;
+        transform: translate(0, 0) rotate(25deg);
+    }
+    3% {
+        opacity: 1;
+    }
+    28% {
+        opacity: 0;
+        transform: translate(820px, 382px) rotate(25deg);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(820px, 382px) rotate(25deg);
+    }
+}
+
+@keyframes celios-twinkle {
+    0%, 100% {
+        opacity: 0.12;
+    }
+    50% {
+        opacity: 0.85;
+    }
+}
+
+@keyframes celios-bob {
+    0%, 100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-12px);
+    }
+}
+
+.celios-rise {
+    animation: celios-rise 0.8s ease both;
+}
+
+.celios-rise-delay-1 {
+    animation: celios-rise 0.8s 0.15s ease both;
+}
+
+.celios-rise-delay-2 {
+    animation: celios-rise 0.9s 0.3s ease both;
+}
+
+.celios-pop {
+    animation: celios-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.celios-orb {
+    animation: celios-spin 10s linear infinite;
+}
+
+.celios-orb-slow {
+    animation: celios-spin 30s linear infinite;
+}
+
+.celios-cell {
+    background: var(--color-surface-container-low, #111215);
+    border: 1px solid var(--color-outline-variant, #272930);
+    border-radius: 16px;
+    transition: background 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
+}
+
+.celios-cell:hover {
+    background: var(--color-surface-container, #18191d);
+    border-color: var(--color-outline, #373a46);
+}
+
+.celios-comet {
+    position: absolute;
+    width: 150px;
+    height: 2px;
+    border-radius: 2px;
+    opacity: 0;
+    transform-origin: 100% 50%;
+    background: linear-gradient(90deg, transparent, var(--color-on-surface-variant, #94a3b8));
+    animation: celios-fly 12s linear infinite;
+}
+
+.celios-comet::after {
+    content: "";
+    position: absolute;
+    right: -3px;
+    top: -2px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-on-surface, #f8fafc);
+}
+
+.celios-comet-emerald {
+    background: linear-gradient(90deg, transparent, var(--color-primary, #10b981));
+}
+
+.celios-comet-emerald::after {
+    background: #6ffbbe;
+}
+
+.celios-star {
+    position: absolute;
+    border-radius: 50%;
+    background: var(--color-on-surface, #f8fafc);
+    animation: celios-twinkle 4s ease-in-out infinite;
+}
+
+.celios-planet {
+    position: absolute;
+    border-radius: 50%;
+    background: var(--color-surface-container, #18191d);
+    border: 1px solid var(--color-outline-variant, #272930);
+    animation: celios-bob 8s ease-in-out infinite;
+}
+
+.celios-plus {
+    position: absolute;
+    font-size: 14px;
+    line-height: 14px;
+    color: var(--color-outline-variant, #272930);
+    font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .celios-rise,
+    .celios-rise-delay-1,
+    .celios-rise-delay-2,
+    .celios-pop,
+    .celios-orb,
+    .celios-orb-slow,
+    .celios-star,
+    .celios-planet {
+        animation: none;
+    }
+
+    .celios-comet {
+        display: none;
+    }
 }
 
 /* --------------------------------------------------------------------------

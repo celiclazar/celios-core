@@ -5,8 +5,11 @@ namespace Celios\Core\Filament\Blocks;
 use Celios\Core\Filament\Helpers\BlockLabelHelper;
 use Celios\Core\Filament\Helpers\TranslatableTabs;
 use Filament\Forms\Components\Builder\Block;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Tabs;
 
 class InteractiveShowcaseBlock
@@ -20,88 +23,62 @@ class InteractiveShowcaseBlock
                 Tabs::make(fn () => __('blocks.translations'))
                     ->tabs(
                         TranslatableTabs::make(fn ($lang) => [
-                            TextInput::make("section_tag.{$lang}")
-                                ->label('Tag sekcije ('.strtoupper($lang).')')
-                                ->default('Fleksibilni Graditelj Stranica'),
-
                             TextInput::make("section_title.{$lang}")
                                 ->label('Section Title ('.strtoupper($lang).')')
-                                ->required($lang === default_locale()),
-
-                            Textarea::make("section_desc.{$lang}")
-                                ->label('Opis sekcije ('.strtoupper($lang).')')
-                                ->rows(2)
-                                ->default('Odaberite stil prikaza i testirajte ponašanje sekcija na radnoj površini sa dinamičkom dvojezičnom proverom.'),
-
-                            TextInput::make("split_tag.{$lang}")
-                                ->label('Split Tab - Oznaka ('.strtoupper($lang).')')
-                                ->default('Block: Architecture & Space Showcase'),
-
-                            TextInput::make("split_title.{$lang}")
-                                ->label('Split Tab - Naslov ('.strtoupper($lang).')')
-                                ->default('Precizna estetika za moderne kreativne studije.'),
-
-                            Textarea::make("split_desc.{$lang}")
-                                ->label('Split Tab - Opis ('.strtoupper($lang).')')
-                                ->rows(2)
-                                ->default('Svi blokovi poseduju direktne opcije konfiguracije kroz Filament panel: izmene margina, tipografskih razmera, relacija sa slikama iz biblioteke i SEO meta oznakama na nivou fragmenta.'),
-
-                            TextInput::make("split_btn_text.{$lang}")
-                                ->label('Split Tab - Dugme ('.strtoupper($lang).')')
-                                ->default('Pogledaj Arhivu Radova'),
-
-                            TextInput::make("split_project_title.{$lang}")
-                                ->label('Split Tab - Naziv projekta ('.strtoupper($lang).')')
-                                ->default('Atelje Beograd • Monolit 24'),
-
-                            TextInput::make("bento_1_title.{$lang}")
-                                ->label('Bento Tab - Naslov 1 ('.strtoupper($lang).')')
-                                ->default('Interaktivni Digitalni Arhiv'),
-
-                            Textarea::make("bento_1_desc.{$lang}")
-                                ->label('Bento Tab - Opis 1 ('.strtoupper($lang).')')
-                                ->rows(2)
-                                ->default('Strukturirana baza eksponata sa više od 4,000 unosa, asinhronim pretraživanjem i automatskim generisanjem OpenGraph slika.'),
-
-                            TextInput::make("case_1_title.{$lang}")
-                                ->label('Case Study 1 - Naslov ('.strtoupper($lang).')')
-                                ->default('Nordic Furniture Lab — Digitalni Salon 2024'),
-
-                            Textarea::make("case_1_desc.{$lang}")
-                                ->label('Case Study 1 - Opis ('.strtoupper($lang).')')
-                                ->rows(2)
-                                ->default('Kako smo postigli 300% brži odziv kataloga sa preko 1,200 3D modela koristeći Celios blokove.'),
-
-                            TextInput::make("case_2_title.{$lang}")
-                                ->label('Case Study 2 - Naslov ('.strtoupper($lang).')')
-                                ->default('Kvantum Branding Hub — Multi-tenant sajt'),
-
-                            Textarea::make("case_2_desc.{$lang}")
-                                ->label('Case Study 2 - Opis ('.strtoupper($lang).')')
-                                ->rows(2)
-                                ->default('Jedinstvena CMS instanca koja u realnom vremenu opslužuje 6 nezavisnih portfolio domena.'),
+                                ->required($lang === default_locale())
+                                ->default($lang === 'sr'
+                                    ? 'Sve što ti treba da vodiš sajt iz dana u dan.'
+                                    : 'Everything you need to run your site day to day.'),
                         ])
                     ),
 
-                TextInput::make('split_image_url')
-                    ->label('Split Tab - Image URL')
-                    ->placeholder('https://example.com/images/split.jpg')
-                    ->url(),
+                Repeater::make('tabs')
+                    ->label('Bento kartice mogućnosti (5 preporučeno)')
+                    ->schema([
+                        Grid::make(2)->schema([
+                            Select::make('span')
+                                ->label('Širina kartice u mreži')
+                                ->options([
+                                    3 => 'Polovina (3 / 6 kolona)',
+                                    2 => 'Trećina (2 / 6 kolona)',
+                                    6 => 'Puna širina (6 / 6 kolona)',
+                                ])
+                                ->default(3),
 
-                TextInput::make('bento_1_image_url')
-                    ->label('Bento Tab - Image URL 1')
-                    ->placeholder('https://example.com/images/bento.jpg')
-                    ->url(),
+                            Select::make('preview_type')
+                                ->label('Tip pregleda u kartici')
+                                ->options([
+                                    'rows' => 'Lista redova (Label + Status)',
+                                    'document' => 'Dokument mockup (Naslov + linije)',
+                                ])
+                                ->default('rows'),
+                        ]),
 
-                TextInput::make('case_1_image_url')
-                    ->label('Case Study 1 - Image URL')
-                    ->placeholder('https://example.com/images/case-1.jpg')
-                    ->url(),
+                        Tabs::make('tab_translations')
+                            ->tabs(
+                                TranslatableTabs::make(fn ($lang) => [
+                                    TextInput::make("title.{$lang}")->label('Naslov kartice ('.strtoupper($lang).')'),
+                                    Textarea::make("text.{$lang}")->label('Kratak opis ('.strtoupper($lang).')')->rows(2),
+                                    TextInput::make("preview_heading.{$lang}")->label('Naslov dokumenta u pregledu ('.strtoupper($lang).')'),
+                                ])
+                            ),
 
-                TextInput::make('case_2_image_url')
-                    ->label('Case Study 2 - Image URL')
-                    ->placeholder('https://example.com/images/case-2.jpg')
-                    ->url(),
+                        Repeater::make('rows')
+                            ->label('Redovi u pregledu')
+                            ->schema([
+                                Tabs::make('row_translations')
+                                    ->tabs(
+                                        TranslatableTabs::make(fn ($lang) => [
+                                            TextInput::make("label.{$lang}")->label('Leva kolona ('.strtoupper($lang).')'),
+                                            TextInput::make("meta.{$lang}")->label('Desna kolona / status ('.strtoupper($lang).')'),
+                                        ])
+                                    ),
+                            ])
+                            ->collapsible()
+                            ->defaultItems(0),
+                    ])
+                    ->collapsible()
+                    ->defaultItems(0),
             ]);
     }
 }

@@ -1,47 +1,28 @@
-<section class="mx-auto px-gutter-md sm:px-gutter-lg w-full {{ $style->width }} {{ $style->minHeight }} {{ $style->paddingY }}" id="mogucnosti">
-    <div class="{{ $style->align }} max-w-3xl mx-auto mb-space-8 sm:mb-space-12">
-        @if($sectionTag !== '')
-            <span class="inline-block font-label-xs text-label-xs text-primary uppercase tracking-widest font-semibold bg-surface-container px-3 py-1 rounded-full">
-                {{ $sectionTag }}
-            </span>
-        @endif
-        <h2 class="text-2xl sm:text-3xl lg:text-4xl text-on-surface font-bold mt-space-3 tracking-tight break-words">
+<!-- HOW IT WORKS / STEP CARDS -->
+<section id="how" class="w-full border-t border-surface-container-high">
+    <div class="max-w-max-content-width mx-auto px-gutter-md sm:px-gutter-lg py-16 sm:py-24">
+        <h2 class="text-3xl sm:text-[40px] sm:leading-[48px] font-semibold tracking-[-0.03em] text-on-surface break-words">
             {{ $sectionTitle }}
         </h2>
-        @if($sectionDesc !== '')
-            <p class="font-body-md text-body-md text-on-surface-variant mt-3 max-w-2xl mx-auto leading-relaxed">
-                {{ $sectionDesc }}
-            </p>
-        @endif
-    </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-space-6">
-        @foreach($cards as $card)
-            <div class="{{ $style->rounded }} {{ $style->cardStyle }} p-5 sm:p-space-6 transition-all flex flex-col justify-between">
-                <div>
-                    <div class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center text-primary mb-space-4">
-                        <span class="material-symbols-outlined text-2xl">{{ $card['icon'] }}</span>
+        @if(!empty($cards))
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-10 sm:mt-12">
+                @foreach($cards as $card)
+                    <div class="celios-cell p-7 sm:p-8 min-w-0">
+                        <div class="text-4xl sm:text-[48px] leading-none font-semibold tracking-[-0.04em] text-outline-variant tabular-nums">
+                            {{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}
+                        </div>
+                        <h3 class="text-xl font-semibold text-on-surface mt-4 break-words">
+                            {{ $card['title'] }}
+                        </h3>
+                        @if(!empty($card['description']))
+                            <p class="text-[15px] leading-6 text-on-surface-variant mt-2 break-words">
+                                {{ $card['description'] }}
+                            </p>
+                        @endif
                     </div>
-                    <h3 class="font-headline-md text-headline-md text-on-surface font-semibold text-lg sm:text-xl break-words">
-                        {{ $card['title'] }}
-                    </h3>
-                    <p class="font-body-md text-body-md text-on-surface-variant mt-space-2 leading-relaxed break-words">
-                        {{ $card['description'] }}
-                    </p>
-                </div>
-                @if(!empty($card['checklist']))
-                    <div class="mt-space-6 pt-space-4 border-t border-surface-container">
-                        <ul class="space-y-space-2 text-body-sm font-body-sm text-on-surface-variant">
-                            @foreach($card['checklist'] as $item)
-                                <li class="flex items-start sm:items-center gap-space-2">
-                                    <span class="material-symbols-outlined text-primary text-base shrink-0 mt-0.5 sm:mt-0">check_circle</span>
-                                    <span class="break-words">{{ $item }}</span>
-                                </li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
+                @endforeach
             </div>
-        @endforeach
+        @endif
     </div>
 </section>

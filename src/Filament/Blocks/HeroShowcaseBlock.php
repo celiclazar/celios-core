@@ -6,6 +6,7 @@ use Celios\Core\Filament\Helpers\BlockLabelHelper;
 use Celios\Core\Filament\Helpers\TranslatableTabs;
 use Filament\Forms\Components\Builder\Block;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Tabs;
@@ -63,15 +64,43 @@ class HeroShowcaseBlock
 
                 TextInput::make('button_primary_url')
                     ->label('URL primarnog dugmeta')
-                    ->default('#test-mode-banner'),
+                    ->default('#demo'),
 
                 TextInput::make('button_secondary_url')
                     ->label('URL sekundarnog dugmeta')
-                    ->default('#mogucnosti'),
+                    ->default('#features'),
 
                 TextInput::make('button_tertiary_url')
                     ->label('URL tercijarnog dugmeta')
-                    ->default('#portfolio'),
+                    ->default('#work'),
+
+                Repeater::make('slides')
+                    ->label('Slajdovi u Hero prikazu (Write / Translate / Publish)')
+                    ->schema([
+                        Select::make('preview_type')
+                            ->label('Tip prikaza')
+                            ->options([
+                                'editor' => 'Editor dokumenta',
+                                'translate' => 'Prevodi (Jezici)',
+                                'publish' => 'Status objave',
+                            ])
+                            ->default('editor'),
+
+                        TextInput::make('image_url')
+                            ->label('Opcioni URL slike (zamenjuje mockup prikaz)')
+                            ->url(),
+
+                        Tabs::make('slide_translations')
+                            ->tabs(
+                                TranslatableTabs::make(fn ($lang) => [
+                                    TextInput::make("eyebrow.{$lang}")->label('Kratka oznaka ('.strtoupper($lang).')'),
+                                    TextInput::make("title.{$lang}")->label('Naslov slajda ('.strtoupper($lang).')'),
+                                    Textarea::make("description.{$lang}")->label('Opis slajda ('.strtoupper($lang).')')->rows(2),
+                                ])
+                            ),
+                    ])
+                    ->collapsible()
+                    ->defaultItems(0),
 
                 Repeater::make('metrics')
                     ->label('Metrike / Benchmark kartice (4 preporučeno)')

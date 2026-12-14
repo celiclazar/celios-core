@@ -42,7 +42,7 @@ class PortfolioShowcaseBlockRenderer extends AbstractBlockRenderer
                 'url' => $projectUrl,
                 'imageUrl' => safe_url((string) ($project['image_url'] ?? ''), allowMailtoTel: false, fallback: ''),
                 'languagesBadge' => (string) ($project['languages_badge'] ?? ''),
-                'category' => (string) ($project['category'] ?? ''),
+                'category' => $data->transFrom($project, 'category'),
                 'clientYear' => (string) ($project['client_year'] ?? ''),
             ];
         }
