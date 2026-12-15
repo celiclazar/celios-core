@@ -3,6 +3,7 @@
 namespace Celios\Core\Services\Sitemap;
 
 use Carbon\Carbon;
+use Celios\Core\Enums\PageType;
 use Celios\Core\Models\Category;
 use Celios\Core\Models\Page;
 use Celios\Core\Models\Post;
@@ -144,48 +145,53 @@ class SitemapGenerator
      */
     protected function collectStaticRoutes(Collection $urls, array $availableLocales, string $defaultLocale): void
     {
-        // Homepages
-        $homePriority = (float) config('sitemap.static_routes.home.priority', 1.0);
-        $homeChangefreq = (string) config('sitemap.static_routes.home.changefreq', 'daily');
+        // Homepages (skip if the HOME page is explicitly marked noindex / exclude_from_sitemap)
+        $homePage = Page::findByType(PageType::HOME);
+        $excludeHome = $homePage !== null && $homePage->isExcludedFromSitemap();
 
-        $homeAlternates = [];
-        $homeAlternates[$defaultLocale] = url('/');
-        foreach ($availableLocales as $locale) {
-            if ($locale !== $defaultLocale) {
-                $homeAlternates[$locale] = url("/{$locale}");
+        if (! $excludeHome) {
+            $homePriority = (float) config('sitemap.static_routes.home.priority', 1.0);
+            $homeChangefreq = (string) config('sitemap.static_routes.home.changefreq', 'daily');
+
+            $homeAlternates = [];
+            $homeAlternates[$defaultLocale] = url('/');
+            foreach ($availableLocales as $locale) {
+                if ($locale !== $defaultLocale) {
+                    $homeAlternates[$locale] = url("/{$locale}");
+                }
             }
-        }
-        $homeAlternates['x-default'] = url('/');
+            $homeAlternates['x-default'] = url('/');
 
-        // Add default homepage
-        $urls->push([
-            'type' => 'static',
-            'title' => 'Home ('.strtoupper($defaultLocale).')',
-            'loc' => url('/'),
-            'lastmod' => now()->toIso8601String(),
-            'changefreq' => $homeChangefreq,
-            'priority' => number_format($homePriority, 1, '.', ''),
-            'locale' => $defaultLocale,
-            'alternates' => $homeAlternates,
-            'images' => [],
-        ]);
-
-        // Add localized homepages
-        foreach ($availableLocales as $locale) {
-            if ($locale === $defaultLocale) {
-                continue;
-            }
+            // Add default homepage
             $urls->push([
                 'type' => 'static',
-                'title' => 'Home ('.strtoupper($locale).')',
-                'loc' => url("/{$locale}"),
+                'title' => 'Home ('.strtoupper($defaultLocale).')',
+                'loc' => url('/'),
                 'lastmod' => now()->toIso8601String(),
                 'changefreq' => $homeChangefreq,
                 'priority' => number_format($homePriority, 1, '.', ''),
-                'locale' => $locale,
+                'locale' => $defaultLocale,
                 'alternates' => $homeAlternates,
                 'images' => [],
             ]);
+
+            // Add localized homepages
+            foreach ($availableLocales as $locale) {
+                if ($locale === $defaultLocale) {
+                    continue;
+                }
+                $urls->push([
+                    'type' => 'static',
+                    'title' => 'Home ('.strtoupper($locale).')',
+                    'loc' => url("/{$locale}"),
+                    'lastmod' => now()->toIso8601String(),
+                    'changefreq' => $homeChangefreq,
+                    'priority' => number_format($homePriority, 1, '.', ''),
+                    'locale' => $locale,
+                    'alternates' => $homeAlternates,
+                    'images' => [],
+                ]);
+            }
         }
 
         // Blog Index

@@ -14,6 +14,7 @@ return [
 
     'canonical_url' => 'Canonical URL personalizzato',
     'canonical_url_helper' => 'Opzionale. Lascia vuoto per utilizzare l\'URL canonico automatico.',
+    'canonical_url_placeholder' => 'https://example.com/... o /percorso',
 
     'noindex' => 'Nascondi dai motori di ricerca (noindex)',
     'noindex_helper' => 'Aggiunge robots noindex ed esclude automaticamente da sitemap.xml.',

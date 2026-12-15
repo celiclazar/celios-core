@@ -7,7 +7,6 @@
 
     @php
         $postTitle = $post->getTranslation('title', $locale, true);
-        $postExcerpt = $post->getTranslation('excerpt', $locale, true);
         $postBody = $post->getTranslation('body', $locale, true);
         $categoryTitle = $post->category?->getTranslation('title', $locale, true);
         $imageUrl = $post->featuredImage?->url ?? null;

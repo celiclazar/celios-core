@@ -3,6 +3,7 @@
 namespace Celios\Core\Filament\Helpers;
 
 use Awcodes\Curator\Components\Forms\CuratorPicker;
+use Celios\Core\Services\Seo\SeoService;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -16,12 +17,16 @@ class SeoSchemaHelper
 {
     /**
      * Reusable collapsible SEO & OpenGraph section for Page, Post, and Category Filament forms.
+     *
+     * @param  string|\Closure(string): string  $urlPrefix
+     * @param  string|\Closure(string): ?string|null  $titleSuffix
      */
     public static function make(
         string $fallbackTitleField = 'title',
         ?string $fallbackDescriptionField = null,
-        string $urlPrefix = '',
+        string|\Closure $urlPrefix = '',
         string $directory = 'seo',
+        string|\Closure|null $titleSuffix = null,
     ): Section {
         return Section::make(fn () => __('seo.section_title'))
             ->description(fn () => __('seo.section_description'))
@@ -32,7 +37,7 @@ class SeoSchemaHelper
             ->schema([
                 Tabs::make('seo_translations_tabs')
                     ->tabs(
-                        TranslatableTabs::make(function (string $lang) use ($fallbackTitleField, $fallbackDescriptionField, $urlPrefix): array {
+                        TranslatableTabs::make(function (string $lang) use ($fallbackTitleField, $fallbackDescriptionField, $urlPrefix, $titleSuffix): array {
                             return [
                                 TextInput::make("seo.meta_title.{$lang}")
                                     ->label(fn () => __('seo.meta_title').' ('.strtoupper($lang).')')
@@ -81,11 +86,24 @@ class SeoSchemaHelper
 
                                 Placeholder::make("seo_serp_preview_{$lang}")
                                     ->label(fn () => __('seo.serp_preview').' ('.strtoupper($lang).')')
-                                    ->content(function (callable $get) use ($lang, $fallbackTitleField, $fallbackDescriptionField, $urlPrefix): View {
+                                    ->content(function (callable $get) use ($lang, $fallbackTitleField, $fallbackDescriptionField, $urlPrefix, $titleSuffix): View {
                                         $metaTitle = trim((string) ($get("seo.meta_title.{$lang}") ?? ''));
                                         $fallbackTitle = trim((string) ($get("{$fallbackTitleField}.{$lang}") ?? ''));
-                                        $brandName = current_brand()?->name ?: setting('site_name', 'Celios CMS');
-                                        $resolvedTitle = $metaTitle !== '' ? $metaTitle : ($fallbackTitle !== '' ? $fallbackTitle : (string) $brandName);
+                                        $brandName = (string) (current_brand()?->name ?: setting('site_name', 'Celios CMS'));
+
+                                        if ($metaTitle !== '') {
+                                            $resolvedTitle = $metaTitle;
+                                        } elseif ($fallbackTitle !== '') {
+                                            $suffix = $titleSuffix instanceof \Closure
+                                                ? trim((string) $titleSuffix($lang))
+                                                : ($titleSuffix !== null ? trim($titleSuffix) : $brandName);
+
+                                            $resolvedTitle = ($suffix !== '' && strcasecmp($fallbackTitle, $suffix) !== 0)
+                                                ? "{$fallbackTitle} - {$suffix}"
+                                                : $fallbackTitle;
+                                        } else {
+                                            $resolvedTitle = $brandName;
+                                        }
 
                                         $metaDesc = trim((string) ($get("seo.meta_description.{$lang}") ?? ''));
                                         $fallbackDesc = $fallbackDescriptionField
@@ -94,17 +112,17 @@ class SeoSchemaHelper
                                         $resolvedDesc = $metaDesc !== '' ? $metaDesc : $fallbackDesc;
 
                                         $canonicalOverride = trim((string) ($get('seo.canonical_url') ?? ''));
-                                        if ($canonicalOverride !== '') {
-                                            $resolvedUrl = str_starts_with($canonicalOverride, 'http')
-                                                ? $canonicalOverride
-                                                : url('/'.ltrim($canonicalOverride, '/'));
+                                        $normalizedCanonical = SeoService::normalizeCanonicalUrl($canonicalOverride);
+                                        if ($normalizedCanonical !== null) {
+                                            $resolvedUrl = $normalizedCanonical;
                                         } else {
                                             $slug = ltrim(trim((string) ($get("slug.{$lang}") ?? '')), '/');
                                             $defaultLocale = function_exists('default_locale')
                                                 ? default_locale()
                                                 : (string) config('locales.default', 'sr');
 
-                                            $prefix = trim($urlPrefix, '/');
+                                            $rawPrefix = $urlPrefix instanceof \Closure ? (string) $urlPrefix($lang) : $urlPrefix;
+                                            $prefix = trim($rawPrefix, '/');
                                             if ($prefix !== '') {
                                                 $resolvedUrl = url("/{$lang}/{$prefix}".($slug !== '' ? "/{$slug}" : ''));
                                             } elseif ($slug === '' || $slug === 'home') {
@@ -136,7 +154,7 @@ class SeoSchemaHelper
                         TextInput::make('seo.canonical_url')
                             ->label(fn () => __('seo.canonical_url'))
                             ->helperText(fn () => __('seo.canonical_url_helper'))
-                            ->placeholder('https://example.com/... ili /putanja')
+                            ->placeholder(fn () => __('seo.canonical_url_placeholder'))
                             ->maxLength(2048)
                             ->live(onBlur: true)
                             ->rule(function (): \Closure {
@@ -145,8 +163,7 @@ class SeoSchemaHelper
                                         return;
                                     }
 
-                                    $safe = safe_url(trim($value), allowMailtoTel: false, fallback: '');
-                                    if ($safe === '' || str_starts_with($safe, '#')) {
+                                    if (! SeoService::isValidCanonicalUrl($value)) {
                                         $fail(__('validation.url', ['attribute' => __('seo.canonical_url')]));
                                     }
                                 };

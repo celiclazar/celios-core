@@ -40,6 +40,9 @@
     @if(!empty($seo->articleMeta['section']))
         <meta property="article:section" content="{{ $seo->articleMeta['section'] }}">
     @endif
+    @if(!empty($seo->articleMeta['author']))
+        <meta name="author" content="{{ $seo->articleMeta['author'] }}">
+    @endif
 @endif
 
 {{-- Twitter / X Card --}}

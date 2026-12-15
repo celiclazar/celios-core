@@ -103,21 +103,18 @@ trait HasSeo
     {
         $raw = $this->getSeoData()['canonical_url'] ?? null;
 
-        if (! is_string($raw) || trim($raw) === '') {
-            return null;
-        }
+        return SeoService::normalizeCanonicalUrl(is_string($raw) ? $raw : null);
+    }
 
-        $safe = safe_url(trim($raw), allowMailtoTel: false, fallback: '');
-
-        if ($safe === '' || str_starts_with($safe, '#')) {
-            return null;
-        }
-
-        if (str_starts_with($safe, 'http://') || str_starts_with($safe, 'https://')) {
-            return $safe;
-        }
-
-        return url('/'.ltrim($safe, '/'));
+    /**
+     * Merge incoming SEO attributes with existing stored SEO data without wiping omitted fields/locales.
+     *
+     * @param  array<string, mixed>  $incoming
+     * @return array<string, mixed>
+     */
+    public function mergeSeoData(array $incoming): array
+    {
+        return SeoService::mergeSeoPayload($this->getSeoData(), $incoming);
     }
 
     public function getSeoOgImageId(): ?string

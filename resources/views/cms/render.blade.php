@@ -1,17 +1,17 @@
 @php
     $currentLocale = app()->getLocale();
-    $defaultLocale = function_exists('default_locale') ? default_locale() : config('locales.default', 'sr');
-    $availableLocales = function_exists('active_locale_codes') ? active_locale_codes() : array_keys(config('locales.available', ['sr' => 'Srpski', 'en' => 'English', 'it' => 'Italiano']));
     $isPreviewMode = (bool) ($isPreview ?? false);
+    $pageBlocks = isset($content) && is_array($content)
+        ? $content
+        : (is_array($page->content ?? null) ? $page->content : []);
     $rendered = $renderedContent ?? app(\Celios\Core\Rendering\ContentRenderer::class)->renderPage(
         page: $page,
-        blocksOverride: is_array($content ?? null) ? $content : [],
+        blocksOverride: $pageBlocks,
         isPreview: $isPreviewMode,
         locale: $currentLocale,
     );
     $needsSlider = $rendered->needsSlider();
     $needsLightbox = $rendered->needsLightbox();
-    $pageBlocks = is_array($content ?? null) && $content !== [] ? $content : (is_array($page->content ?? null) ? $page->content : []);
     $hasCosmicHero = collect($pageBlocks)->contains(fn ($block): bool => is_array($block) && ($block['type'] ?? null) === 'hero_showcase');
 @endphp
 <!DOCTYPE html>

@@ -266,7 +266,10 @@ class ContentRenderer
 
         $viewData['_celios_prepared'] = true;
         $viewData['_shouldRender'] = true;
-        $viewData['jsonLd'] = AbstractBlockRenderer::encodeJsonLd($jsonLdArray);
+        // FAQPage JSON-LD is emitted centrally (and merged across blocks) in <x-celios::seo-head /> with CSP nonce.
+        $viewData['jsonLd'] = $renderer->type() === 'faq_block'
+            ? null
+            : AbstractBlockRenderer::encodeJsonLd($jsonLdArray);
 
         $html = trim($this->views->make($viewName, $viewData)->render());
 

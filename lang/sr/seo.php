@@ -14,6 +14,7 @@ return [
 
     'canonical_url' => 'Custom Canonical URL',
     'canonical_url_helper' => 'Opciono. Ostavite prazno da se koristi automatski URL stranice.',
+    'canonical_url_placeholder' => 'https://example.com/... ili /putanja',
 
     'noindex' => 'Sakrij od pretraživača (noindex)',
     'noindex_helper' => 'Dodaje robots noindex i automatski isključuje iz sitemap.xml.',

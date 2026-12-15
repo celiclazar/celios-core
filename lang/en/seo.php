@@ -14,6 +14,7 @@ return [
 
     'canonical_url' => 'Custom Canonical URL',
     'canonical_url_helper' => 'Optional override. Leave blank to use the automatic canonical URL.',
+    'canonical_url_placeholder' => 'https://example.com/... or /path',
 
     'noindex' => 'Hide from search engines (noindex)',
     'noindex_helper' => 'Adds robots noindex and automatically excludes from sitemap.xml.',

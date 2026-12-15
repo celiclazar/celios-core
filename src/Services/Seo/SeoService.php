@@ -11,9 +11,22 @@ use Celios\Core\Models\Post;
 use Celios\Core\Models\Section;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class SeoService
 {
+    /**
+     * Localized string-map keys stored inside the `seo` JSON column.
+     *
+     * @var array<int, string>
+     */
+    protected const TRANSLATABLE_SEO_KEYS = [
+        'meta_title',
+        'meta_description',
+        'og_title',
+        'og_description',
+    ];
+
     /**
      * Resolve SEO metadata, OpenGraph tags, and JSON-LD for a CMS Page.
      *
@@ -24,6 +37,8 @@ class SeoService
         ?string $locale = null,
         ?array $blocksOverride = null,
         bool $isPreview = false,
+        bool $includeJsonLd = true,
+        bool $includeAlternates = true,
     ): SeoData {
         $locale = $this->resolveLocale($locale);
         $defaultLocale = $this->defaultLocale();
@@ -32,7 +47,10 @@ class SeoService
         $siteName = $this->siteName($brand);
 
         $pageTitle = (string) ($page->getTranslation('title', $locale, true) ?: $siteName);
-        $metaTitle = $page->getSeoTranslation('meta_title', $locale) ?: $pageTitle;
+        $defaultMetaTitle = strcasecmp($pageTitle, $siteName) === 0
+            ? $siteName
+            : $pageTitle.' - '.$siteName;
+        $metaTitle = $page->getSeoTranslation('meta_title', $locale) ?: $defaultMetaTitle;
 
         $metaDescription = $page->getSeoTranslation('meta_description', $locale);
         if (blank($metaDescription) && $page->type === PageType::HOME && filled($brand?->description)) {
@@ -42,12 +60,17 @@ class SeoService
         $canonical = $page->getSeoCanonicalOverride() ?: $page->getUrl($locale);
 
         $alternates = [];
-        foreach ($availableLocales as $lang) {
-            if ($page->type === PageType::HOME || ! empty($page->getTranslation('slug', $lang, false))) {
-                $alternates[$lang] = $page->getUrl($lang);
+        if ($includeAlternates) {
+            foreach ($availableLocales as $lang) {
+                if ($page->type === PageType::HOME || filled($page->getTranslation('slug', $lang, false))) {
+                    $alternates[$lang] = $page->getUrl($lang);
+                }
+            }
+            $xDefault = $alternates[$defaultLocale] ?? (reset($alternates) ?: $page->getUrl($locale));
+            if (filled($xDefault)) {
+                $alternates['x-default'] = $xDefault;
             }
         }
-        $alternates['x-default'] = $page->getUrl($defaultLocale);
 
         $robots = $isPreview ? 'noindex, nofollow' : $page->getSeoRobots();
 
@@ -55,27 +78,28 @@ class SeoService
         $ogDescription = $page->getSeoTranslation('og_description', $locale) ?: $metaDescription;
         $ogImage = $this->resolveOgImageUrl($page->getSeoOgImageId(), null, $brand);
 
-        $blocks = is_array($blocksOverride) && $blocksOverride !== []
-            ? $blocksOverride
-            : (is_array($page->content) ? $page->content : []);
-
         $jsonLd = [];
+        if ($includeJsonLd) {
+            $blocks = $blocksOverride !== null
+                ? $blocksOverride
+                : (is_array($page->content) ? $page->content : []);
 
-        if ($org = $this->buildOrganizationSchema($brand, $siteName)) {
-            $jsonLd[] = $org;
-        }
+            if ($org = $this->buildOrganizationSchema($brand, $siteName)) {
+                $jsonLd[] = $org;
+            }
 
-        $jsonLd[] = $this->buildWebSiteSchema($siteName, $locale);
+            $jsonLd[] = $this->buildWebSiteSchema($siteName, $locale);
 
-        if ($page->type !== PageType::HOME) {
-            $jsonLd[] = $this->buildBreadcrumbSchema([
-                ['name' => $siteName, 'url' => $this->homeUrl($locale)],
-                ['name' => $pageTitle, 'url' => $canonical],
-            ]);
-        }
+            if ($page->type !== PageType::HOME) {
+                $jsonLd[] = $this->buildBreadcrumbSchema([
+                    ['name' => $siteName, 'url' => $this->homeUrl($locale)],
+                    ['name' => $pageTitle, 'url' => $canonical],
+                ]);
+            }
 
-        if ($faqSchema = $this->buildFaqSchemaFromBlocks($blocks, $locale)) {
-            $jsonLd[] = $faqSchema;
+            if ($faqSchema = $this->buildFaqSchemaFromBlocks($blocks, $locale)) {
+                $jsonLd[] = $faqSchema;
+            }
         }
 
         return new SeoData(
@@ -98,8 +122,12 @@ class SeoService
     /**
      * Resolve SEO metadata, OpenGraph tags, and JSON-LD for a Blog Post.
      */
-    public function resolveForPost(Post $post, ?string $locale = null): SeoData
-    {
+    public function resolveForPost(
+        Post $post,
+        ?string $locale = null,
+        bool $includeJsonLd = true,
+        bool $includeAlternates = true,
+    ): SeoData {
         $locale = $this->resolveLocale($locale);
         $defaultLocale = $this->defaultLocale();
         $availableLocales = $this->availableLocales();
@@ -124,13 +152,18 @@ class SeoService
         $canonical = $post->getSeoCanonicalOverride() ?: $post->getUrl($locale);
 
         $alternates = [];
-        foreach ($availableLocales as $lang) {
-            $langSlug = $post->getTranslation('slug', $lang, false);
-            if (filled($langSlug)) {
-                $alternates[$lang] = $post->getUrl($lang);
+        if ($includeAlternates) {
+            foreach ($availableLocales as $lang) {
+                $langSlug = $post->getTranslation('slug', $lang, false);
+                if (filled($langSlug)) {
+                    $alternates[$lang] = $post->getUrl($lang);
+                }
+            }
+            $xDefault = $alternates[$defaultLocale] ?? (reset($alternates) ?: $post->getUrl($locale));
+            if (filled($xDefault)) {
+                $alternates['x-default'] = $xDefault;
             }
         }
-        $alternates['x-default'] = $post->getUrl($defaultLocale);
 
         $robots = $post->getSeoRobots();
         $ogTitle = $post->getSeoTranslation('og_title', $locale) ?: $metaTitle;
@@ -146,37 +179,38 @@ class SeoService
         ], static fn ($v) => filled($v));
 
         $jsonLd = [];
-
-        $organization = $this->buildOrganizationSchema($brand, $siteName);
-        if ($organization) {
-            $jsonLd[] = $organization;
-        }
-
-        $jsonLd[] = $this->buildBlogPostingSchema(
-            post: $post,
-            headline: $postTitle,
-            description: $metaDescription,
-            canonical: $canonical,
-            imageUrl: $ogImage,
-            locale: $locale,
-            siteName: $siteName,
-            brand: $brand,
-            categoryTitle: filled($categoryTitle) ? (string) $categoryTitle : null,
-        );
-
-        $breadcrumbs = [
-            ['name' => $siteName, 'url' => $this->homeUrl($locale)],
-            ['name' => __('blog.blog'), 'url' => url("/{$locale}/blog")],
-        ];
-
-        if ($post->category) {
-            foreach ($this->categoryBreadcrumbTrail($post->category, $locale) as $crumb) {
-                $breadcrumbs[] = $crumb;
+        if ($includeJsonLd) {
+            $organization = $this->buildOrganizationSchema($brand, $siteName);
+            if ($organization) {
+                $jsonLd[] = $organization;
             }
-        }
 
-        $breadcrumbs[] = ['name' => $postTitle, 'url' => $canonical];
-        $jsonLd[] = $this->buildBreadcrumbSchema($breadcrumbs);
+            $jsonLd[] = $this->buildBlogPostingSchema(
+                post: $post,
+                headline: $postTitle,
+                description: $metaDescription,
+                canonical: $canonical,
+                imageUrl: $ogImage,
+                locale: $locale,
+                siteName: $siteName,
+                brand: $brand,
+                categoryTitle: filled($categoryTitle) ? (string) $categoryTitle : null,
+            );
+
+            $breadcrumbs = [
+                ['name' => $siteName, 'url' => $this->homeUrl($locale)],
+                ['name' => __('blog.blog'), 'url' => url("/{$locale}/blog")],
+            ];
+
+            if ($post->category) {
+                foreach ($this->categoryBreadcrumbTrail($post->category, $locale) as $crumb) {
+                    $breadcrumbs[] = $crumb;
+                }
+            }
+
+            $breadcrumbs[] = ['name' => $postTitle, 'url' => $canonical];
+            $jsonLd[] = $this->buildBreadcrumbSchema($breadcrumbs);
+        }
 
         return new SeoData(
             title: $metaTitle,
@@ -199,8 +233,12 @@ class SeoService
     /**
      * Resolve SEO metadata, OpenGraph tags, and JSON-LD for the Blog index or a Category archive.
      */
-    public function resolveForBlogIndex(?Category $category = null, ?string $locale = null): SeoData
-    {
+    public function resolveForBlogIndex(
+        ?Category $category = null,
+        ?string $locale = null,
+        bool $includeJsonLd = true,
+        bool $includeAlternates = true,
+    ): SeoData {
         $locale = $this->resolveLocale($locale);
         $defaultLocale = $this->defaultLocale();
         $availableLocales = $this->availableLocales();
@@ -220,57 +258,68 @@ class SeoService
             $canonical = $category->getSeoCanonicalOverride() ?: $category->getUrl($locale);
 
             $alternates = [];
-            foreach ($availableLocales as $lang) {
-                $alternates[$lang] = $category->getUrl($lang);
+            if ($includeAlternates) {
+                foreach ($availableLocales as $lang) {
+                    if (filled($category->getTranslation('slug', $lang, false))) {
+                        $alternates[$lang] = $category->getUrl($lang);
+                    }
+                }
+                $xDefault = $alternates[$defaultLocale] ?? (reset($alternates) ?: $category->getUrl($locale));
+                if (filled($xDefault)) {
+                    $alternates['x-default'] = $xDefault;
+                }
             }
-            $alternates['x-default'] = $category->getUrl($defaultLocale);
 
             $robots = $category->getSeoRobots();
             $ogTitle = $category->getSeoTranslation('og_title', $locale) ?: $metaTitle;
             $ogDescription = $category->getSeoTranslation('og_description', $locale) ?: $metaDescription;
             $ogImage = $this->resolveOgImageUrl($category->getSeoOgImageId(), null, $brand);
 
-            $breadcrumbs = [
+            $breadcrumbs = $includeJsonLd ? [
                 ['name' => $siteName, 'url' => $this->homeUrl($locale)],
                 ['name' => __('blog.blog'), 'url' => url("/{$locale}/blog")],
                 ...$this->categoryBreadcrumbTrail($category, $locale),
-            ];
+            ] : [];
         } else {
             $metaTitle = (string) __('blog.blog');
             $metaDescription = filled($brand?->description) ? trim((string) $brand->description) : null;
             $canonical = url("/{$locale}/blog");
 
             $alternates = [];
-            foreach ($availableLocales as $lang) {
-                $alternates[$lang] = url("/{$lang}/blog");
+            if ($includeAlternates) {
+                foreach ($availableLocales as $lang) {
+                    $alternates[$lang] = url("/{$lang}/blog");
+                }
+                $alternates['x-default'] = url("/{$defaultLocale}/blog");
             }
-            $alternates['x-default'] = url("/{$defaultLocale}/blog");
 
             $robots = null;
             $ogTitle = $metaTitle;
             $ogDescription = $metaDescription;
             $ogImage = $this->resolveOgImageUrl(null, null, $brand);
 
-            $breadcrumbs = [
+            $breadcrumbs = $includeJsonLd ? [
                 ['name' => $siteName, 'url' => $this->homeUrl($locale)],
                 ['name' => __('blog.blog'), 'url' => $canonical],
-            ];
+            ] : [];
         }
 
         $jsonLd = [];
-        if ($org = $this->buildOrganizationSchema($brand, $siteName)) {
-            $jsonLd[] = $org;
+        if ($includeJsonLd) {
+            if ($org = $this->buildOrganizationSchema($brand, $siteName)) {
+                $jsonLd[] = $org;
+            }
+            $jsonLd[] = $this->buildWebSiteSchema($siteName, $locale);
+            $jsonLd[] = [
+                '@context' => 'https://schema.org',
+                '@type' => 'CollectionPage',
+                'name' => $metaTitle,
+                'url' => $canonical,
+                'inLanguage' => $locale,
+                ...($metaDescription ? ['description' => $metaDescription] : []),
+            ];
+            $jsonLd[] = $this->buildBreadcrumbSchema($breadcrumbs);
         }
-        $jsonLd[] = $this->buildWebSiteSchema($siteName, $locale);
-        $jsonLd[] = [
-            '@context' => 'https://schema.org',
-            '@type' => 'CollectionPage',
-            'name' => $metaTitle,
-            'url' => $canonical,
-            'inLanguage' => $locale,
-            ...($metaDescription ? ['description' => $metaDescription] : []),
-        ];
-        $jsonLd[] = $this->buildBreadcrumbSchema($breadcrumbs);
 
         return new SeoData(
             title: $metaTitle,
@@ -299,31 +348,33 @@ class SeoService
         ?string $locale = null,
         ?array $blocksOverride = null,
         bool $isPreview = false,
+        bool $includeJsonLd = true,
+        bool $includeAlternates = true,
     ): SeoData {
         if ($model instanceof Page) {
-            return $this->resolveForPage($model, $locale, $blocksOverride, $isPreview);
+            return $this->resolveForPage($model, $locale, $blocksOverride, $isPreview, $includeJsonLd, $includeAlternates);
         }
 
         if ($model instanceof Post) {
-            return $this->resolveForPost($model, $locale);
+            return $this->resolveForPost($model, $locale, $includeJsonLd, $includeAlternates);
         }
 
         if ($model instanceof Category) {
-            return $this->resolveForBlogIndex($model, $locale);
+            return $this->resolveForBlogIndex($model, $locale, $includeJsonLd, $includeAlternates);
         }
 
-        return $this->resolveForBlogIndex(null, $locale);
+        return $this->resolveForBlogIndex(null, $locale, $includeJsonLd, $includeAlternates);
     }
 
     /**
-     * Format a clean SEO payload for REST API v1 resources.
+     * Format a clean SEO payload for REST API v1 resources without triggering JSON-LD / hreflang N+1 queries.
      *
      * @return array<string, mixed>
      */
     public function toApiArray(Model $model, ?string $locale = null): array
     {
         $locale = $this->resolveLocale($locale);
-        $resolved = $this->resolveForModel($model, $locale);
+        $resolved = $this->resolveForModel($model, $locale, includeJsonLd: false, includeAlternates: false);
 
         $noindex = method_exists($model, 'isSeoNoindex') ? (bool) $model->isSeoNoindex() : false;
         $nofollow = method_exists($model, 'isSeoNofollow') ? (bool) $model->isSeoNofollow() : false;
@@ -349,6 +400,79 @@ class SeoService
     }
 
     /**
+     * Validate whether a canonical URL is a safe http(s) URL or root-relative path.
+     */
+    public static function isValidCanonicalUrl(?string $value): bool
+    {
+        return self::normalizeCanonicalUrl($value) !== null;
+    }
+
+    /**
+     * Sanitize and normalize a custom canonical URL to an absolute URL, or return null if invalid/empty.
+     */
+    public static function normalizeCanonicalUrl(?string $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $safe = safe_url($trimmed, allowMailtoTel: false, fallback: '');
+        if ($safe === '' || str_starts_with($safe, '#')) {
+            return null;
+        }
+
+        // Root-relative internal path (e.g. /en/about or /pricing?plan=pro), rejecting whitespace and //host
+        if (str_starts_with($safe, '/')) {
+            if (str_starts_with($safe, '//') || preg_match('/\s/', $safe) === 1) {
+                return null;
+            }
+
+            return url('/'.ltrim($safe, '/'));
+        }
+
+        // Strict absolute http(s) URL
+        if (
+            (str_starts_with($safe, 'http://') || str_starts_with($safe, 'https://'))
+            && filter_var($safe, FILTER_VALIDATE_URL) !== false
+        ) {
+            return $safe;
+        }
+
+        return null;
+    }
+
+    /**
+     * Deep-merge incoming SEO payload into existing stored SEO data so partial API updates preserve omitted fields.
+     *
+     * @param  array<string, mixed>  $existing
+     * @param  array<string, mixed>  $incoming
+     * @return array<string, mixed>
+     */
+    public static function mergeSeoPayload(array $existing, array $incoming): array
+    {
+        $merged = $existing;
+
+        foreach ($incoming as $key => $value) {
+            if (
+                in_array($key, self::TRANSLATABLE_SEO_KEYS, true)
+                && is_array($value)
+                && is_array($merged[$key] ?? null)
+            ) {
+                $merged[$key] = array_merge($merged[$key], $value);
+            } else {
+                $merged[$key] = $value;
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
      * Standard Laravel validation rules for the `seo` payload in API controllers.
      *
      * @return array<string, array<int, mixed>>
@@ -365,7 +489,7 @@ class SeoService
             'seo.og_title.*' => ['nullable', 'string', 'max:255'],
             'seo.og_description' => ['nullable', 'array'],
             'seo.og_description.*' => ['nullable', 'string', 'max:500'],
-            'seo.og_image_id' => ['nullable', 'string', 'max:36'],
+            'seo.og_image_id' => ['nullable', 'string', 'max:36', Rule::exists((new Media)->getTable(), 'id')],
             'seo.canonical_url' => [
                 'nullable',
                 'string',
@@ -375,8 +499,7 @@ class SeoService
                         return;
                     }
 
-                    $safe = safe_url(trim($value), allowMailtoTel: false, fallback: '');
-                    if ($safe === '' || str_starts_with($safe, '#')) {
+                    if (! self::isValidCanonicalUrl($value)) {
                         $fail('The canonical URL must be a valid http(s) URL or root-relative path.');
                     }
                 },

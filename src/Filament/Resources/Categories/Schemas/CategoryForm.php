@@ -96,8 +96,9 @@ class CategoryForm
                 SeoSchemaHelper::make(
                     fallbackTitleField: 'title',
                     fallbackDescriptionField: 'description',
-                    urlPrefix: 'blog/category',
+                    urlPrefix: static fn (string $lang): string => Category::getRoutePrefix($lang),
                     directory: 'seo/categories',
+                    titleSuffix: static fn (): string => __('blog.blog'),
                 ),
             ]);
     }

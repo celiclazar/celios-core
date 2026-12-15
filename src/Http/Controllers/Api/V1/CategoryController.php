@@ -120,6 +120,10 @@ class CategoryController extends Controller
             ...SeoService::validationRules(),
         ]);
 
+        if (array_key_exists('seo', $validated) && is_array($validated['seo'])) {
+            $validated['seo'] = $category->mergeSeoData($validated['seo']);
+        }
+
         $category->update($validated);
 
         return new CategoryResource($category);

@@ -158,6 +158,10 @@ class PostController extends Controller
             ...SeoService::validationRules(),
         ]);
 
+        if (array_key_exists('seo', $validated) && is_array($validated['seo'])) {
+            $validated['seo'] = $post->mergeSeoData($validated['seo']);
+        }
+
         $post->update($validated);
 
         return new PostResource($post->load(['category', 'author', 'featuredImage']));

@@ -140,6 +140,7 @@ class PostForm
                     fallbackDescriptionField: 'excerpt',
                     urlPrefix: 'blog',
                     directory: 'seo/posts',
+                    titleSuffix: static fn (): string => __('blog.blog'),
                 ),
             ]);
     }

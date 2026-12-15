@@ -148,6 +148,10 @@ class PageController extends Controller
             ...SeoService::validationRules(),
         ]);
 
+        if (array_key_exists('seo', $validated) && is_array($validated['seo'])) {
+            $validated['seo'] = $page->mergeSeoData($validated['seo']);
+        }
+
         $page->update($validated);
 
         return new PageResource($page);
