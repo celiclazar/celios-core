@@ -9,6 +9,7 @@ use Celios\Core\Http\Resources\V1\PageRevisionResource;
 use Celios\Core\Models\CmsSlug;
 use Celios\Core\Models\Page;
 use Celios\Core\Models\PageRevision;
+use Celios\Core\Services\Seo\SeoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -122,6 +123,7 @@ class PageController extends Controller
             'content' => ['nullable', 'array'],
             'draft_content' => ['nullable', 'array'],
             'is_visible' => ['boolean'],
+            ...SeoService::validationRules(),
         ]);
 
         $page = Page::create($validated);
@@ -143,6 +145,7 @@ class PageController extends Controller
             'content' => ['nullable', 'array'],
             'draft_content' => ['nullable', 'array'],
             'is_visible' => ['boolean'],
+            ...SeoService::validationRules(),
         ]);
 
         $page->update($validated);

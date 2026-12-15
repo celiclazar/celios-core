@@ -19,6 +19,7 @@ class Brand extends Model
         'logo_light_id',
         'logo_dark_id',
         'favicon_id',
+        'default_og_image_id',
         'company_name',
         'email',
         'phone',
@@ -141,6 +142,11 @@ class Brand extends Model
         return $this->belongsTo(Media::class, 'favicon_id', 'id');
     }
 
+    public function defaultOgImage(): BelongsTo
+    {
+        return $this->belongsTo(Media::class, 'default_og_image_id', 'id');
+    }
+
     public function hasCustomLogo(): bool
     {
         return ! empty($this->logo_light_id) || ! empty($this->logo_dark_id);
@@ -184,6 +190,15 @@ class Brand extends Model
         }
 
         return file_exists(public_path('favicon.ico')) ? asset('favicon.ico') : '';
+    }
+
+    public function getDefaultOgImageUrlAttribute(): string
+    {
+        if ($this->defaultOgImage && ! empty($this->defaultOgImage->url)) {
+            return $this->defaultOgImage->url;
+        }
+
+        return '';
     }
 
     /**
@@ -264,7 +279,7 @@ class Brand extends Model
      */
     protected static function buildDomainMapFromDatabase(): ?array
     {
-        $brands = static::with(['logoLight', 'logoDark', 'faviconMedia'])
+        $brands = static::with(['logoLight', 'logoDark', 'faviconMedia', 'defaultOgImage'])
             ->where('is_active', true)
             ->orderByDesc('is_default')
             ->orderBy('id')
@@ -348,7 +363,7 @@ class Brand extends Model
         }
 
         if ($matchedId) {
-            return static::with(['logoLight', 'logoDark', 'faviconMedia'])->find($matchedId);
+            return static::with(['logoLight', 'logoDark', 'faviconMedia', 'defaultOgImage'])->find($matchedId);
         }
 
         return null;
@@ -367,6 +382,7 @@ class Brand extends Model
                 'logoLight' => $brand->logoLight?->getAttributes(),
                 'logoDark' => $brand->logoDark?->getAttributes(),
                 'faviconMedia' => $brand->faviconMedia?->getAttributes(),
+                'defaultOgImage' => $brand->defaultOgImage?->getAttributes(),
             ],
         ];
     }
@@ -390,7 +406,7 @@ class Brand extends Model
         $brand = (new self)->newFromBuilder($payload['attributes']);
         $relations = $payload['relations'] ?? [];
 
-        foreach (['logoLight', 'logoDark', 'faviconMedia'] as $relation) {
+        foreach (['logoLight', 'logoDark', 'faviconMedia', 'defaultOgImage'] as $relation) {
             $relAttrs = $relations[$relation] ?? null;
             $brand->setRelation(
                 $relation,

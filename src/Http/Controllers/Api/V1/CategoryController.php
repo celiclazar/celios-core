@@ -6,6 +6,7 @@ use Celios\Core\Http\Controllers\Controller;
 use Celios\Core\Http\Resources\V1\CategoryResource;
 use Celios\Core\Http\Resources\V1\PostResource;
 use Celios\Core\Models\Category;
+use Celios\Core\Services\Seo\SeoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -94,6 +95,7 @@ class CategoryController extends Controller
             'description' => ['nullable', 'array'],
             'order' => ['integer'],
             'is_visible' => ['boolean'],
+            ...SeoService::validationRules(),
         ]);
 
         $category = Category::create($validated);
@@ -115,6 +117,7 @@ class CategoryController extends Controller
             'description' => ['nullable', 'array'],
             'order' => ['integer'],
             'is_visible' => ['boolean'],
+            ...SeoService::validationRules(),
         ]);
 
         $category->update($validated);

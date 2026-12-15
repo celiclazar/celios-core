@@ -100,7 +100,7 @@ class BrandForm
                                 Section::make(fn () => __('brands.media_section'))
                                     ->description(fn () => __('brands.media_desc'))
                                     ->schema([
-                                        Grid::make(3)->schema([
+                                        Grid::make(2)->schema([
                                             CuratorPicker::make('logo_light_id')
                                                 ->label(fn () => __('brands.logo_light'))
                                                 ->buttonLabel(fn () => __('fields.choose_picture') ?? 'Select File')
@@ -115,6 +115,12 @@ class BrandForm
 
                                             CuratorPicker::make('favicon_id')
                                                 ->label(fn () => __('brands.favicon'))
+                                                ->buttonLabel(fn () => __('fields.choose_picture') ?? 'Select File')
+                                                ->directory('brands')
+                                                ->nullable(),
+
+                                            CuratorPicker::make('default_og_image_id')
+                                                ->label(fn () => __('brands.default_og_image'))
                                                 ->buttonLabel(fn () => __('fields.choose_picture') ?? 'Select File')
                                                 ->directory('brands')
                                                 ->nullable(),

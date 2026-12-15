@@ -39,6 +39,7 @@ return [
     'logo_light' => 'Light Mode Logo',
     'logo_dark' => 'Dark Mode Logo',
     'favicon' => 'Website Favicon',
+    'default_og_image' => 'Default Social Share Image (1200×630)',
 
     // Contact
     'company_name' => 'Legal Company Name',

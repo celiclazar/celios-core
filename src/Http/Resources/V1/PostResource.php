@@ -26,6 +26,7 @@ class PostResource extends JsonResource
             'slug' => $this->getTranslation('slug', $locale, false) ?: $this->slug,
             'excerpt' => $this->getTranslation('excerpt', $locale, false) ?: $this->excerpt,
             'body' => $this->getTranslation('body', $locale, false) ?: $this->body,
+            'seo' => $this->getSeoApiPayload($locale),
             'is_published' => (bool) $this->is_published,
             'published_at' => $this->published_at?->toIso8601String(),
             'views_count' => $this->views_count ?? 0,

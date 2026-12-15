@@ -5,18 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     @include('partials.brand-head')
 
-    <title>{{ $currentCategory ? ($currentCategory->getTranslation('title', $locale, true) . ' - ' . __('blog.blog')) : __('blog.blog') }}</title>
-
-    <link rel="canonical" href="{{ $currentCategory ? $currentCategory->getUrl($locale) : url("/{$locale}/blog") }}" />
-
-    @foreach(active_locale_codes() as $lang)
-        @if($currentCategory)
-            <link rel="alternate" hreflang="{{ $lang }}" href="{{ $currentCategory->getUrl($lang) }}" />
-        @else
-            <link rel="alternate" hreflang="{{ $lang }}" href="{{ url("/{$lang}/blog") }}" />
-        @endif
-    @endforeach
-    <link rel="alternate" hreflang="x-default" href="{{ $currentCategory ? $currentCategory->getUrl(default_locale()) : url('/' . default_locale() . '/blog') }}" />
+    <x-celios::seo-head :model="$currentCategory" :locale="$locale" />
 
     @include('partials.frontend-assets')
 </head>

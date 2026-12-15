@@ -39,6 +39,7 @@ return [
     'logo_light' => 'Logo per Tema Chiaro',
     'logo_dark' => 'Logo per Tema Scuro',
     'favicon' => 'Favicon del Sito',
+    'default_og_image' => 'Immagine Social Predefinita (1200×630)',
 
     // Contact
     'company_name' => 'Ragione Sociale',

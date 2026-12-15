@@ -231,6 +231,10 @@ class SitemapGenerator
             ->get();
 
         foreach ($pages as $page) {
+            if ($page->isExcludedFromSitemap()) {
+                continue;
+            }
+
             $rawSlugs = $page->getTranslations('slug') ?: [];
             $rawTitles = $page->getTranslations('title') ?: [];
 
@@ -300,6 +304,10 @@ class SitemapGenerator
             ->get();
 
         foreach ($categories as $category) {
+            if ($category->isExcludedFromSitemap()) {
+                continue;
+            }
+
             $rawSlugs = $category->getTranslations('slug') ?: [];
             $rawTitles = $category->getTranslations('title') ?: [];
 
@@ -362,6 +370,10 @@ class SitemapGenerator
             ->get();
 
         foreach ($posts as $post) {
+            if ($post->isExcludedFromSitemap()) {
+                continue;
+            }
+
             $rawSlugs = $post->getTranslations('slug') ?: [];
             $rawTitles = $post->getTranslations('title') ?: [];
 

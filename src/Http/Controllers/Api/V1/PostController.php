@@ -7,6 +7,7 @@ use Celios\Core\Http\Resources\V1\PostResource;
 use Celios\Core\Models\CmsSlug;
 use Celios\Core\Models\Media;
 use Celios\Core\Models\Post;
+use Celios\Core\Services\Seo\SeoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -127,6 +128,7 @@ class PostController extends Controller
             'body' => ['required', 'array'],
             'is_published' => ['boolean'],
             'published_at' => ['nullable', 'date'],
+            ...SeoService::validationRules(),
         ]);
 
         $validated['author_id'] = $validated['author_id'] ?? $request->user()?->id;
@@ -153,6 +155,7 @@ class PostController extends Controller
             'body' => ['sometimes', 'required', 'array'],
             'is_published' => ['boolean'],
             'published_at' => ['nullable', 'date'],
+            ...SeoService::validationRules(),
         ]);
 
         $post->update($validated);

@@ -13,20 +13,7 @@
         $imageUrl = $post->featuredImage?->url ?? null;
     @endphp
 
-    <title>{{ $postTitle }} - {{ __('blog.blog') }}</title>
-    @if(filled($postExcerpt))
-        <meta name="description" content="{{ $postExcerpt }}">
-    @endif
-
-    <link rel="canonical" href="{{ $post->getUrl($locale) }}" />
-
-    @foreach(active_locale_codes() as $lang)
-        @php $langSlug = $post->getTranslation('slug', $lang); @endphp
-        @if(!empty($langSlug))
-            <link rel="alternate" hreflang="{{ $lang }}" href="{{ url("/{$lang}/blog/{$langSlug}") }}" />
-        @endif
-    @endforeach
-    <link rel="alternate" hreflang="x-default" href="{{ $post->getUrl(default_locale()) }}" />
+    <x-celios::seo-head :model="$post" :locale="$locale" />
 
     @include('partials.frontend-assets')
 </head>

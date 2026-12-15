@@ -25,6 +25,7 @@ class CategoryResource extends JsonResource
             'title' => $this->getTranslation('title', $locale, false) ?: $this->title,
             'slug' => $this->getTranslation('slug', $locale, false) ?: $this->slug,
             'description' => $this->getTranslation('description', $locale, false) ?: $this->description,
+            'seo' => $this->getSeoApiPayload($locale),
             'order' => $this->order,
             'posts_count' => $this->whenCounted('posts'),
             'parent' => $this->whenLoaded('parent', fn () => new CategoryResource($this->parent)),

@@ -4,6 +4,7 @@ namespace Celios\Core\Models;
 
 use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Traits\HasLocalizedDisplay;
+use Celios\Core\Traits\HasSeo;
 use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,7 +12,7 @@ use Spatie\Translatable\HasTranslations;
 
 class Post extends Model
 {
-    use HasLocalizedDisplay, HasTranslations, SyncsLocalizedSlugs;
+    use HasLocalizedDisplay, HasSeo, HasTranslations, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'category_id',
@@ -21,6 +22,7 @@ class Post extends Model
         'slug',
         'excerpt',
         'body',
+        'seo',
         'is_published',
         'published_at',
         'views_count',
@@ -34,6 +36,7 @@ class Post extends Model
     ];
 
     protected $casts = [
+        'seo' => 'array',
         'is_published' => 'boolean',
         'published_at' => 'datetime',
         'views_count' => 'integer',

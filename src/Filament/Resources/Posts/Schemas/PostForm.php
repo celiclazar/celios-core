@@ -3,6 +3,7 @@
 namespace Celios\Core\Filament\Resources\Posts\Schemas;
 
 use Awcodes\Curator\Components\Forms\CuratorPicker;
+use Celios\Core\Filament\Helpers\SeoSchemaHelper;
 use Celios\Core\Models\Category;
 use Celios\Core\Models\User;
 use Filament\Forms\Components\DateTimePicker;
@@ -133,6 +134,13 @@ class PostForm
                             ->relationship('featuredImage', 'id')
                             ->columnSpanFull(),
                     ]),
+
+                SeoSchemaHelper::make(
+                    fallbackTitleField: 'title',
+                    fallbackDescriptionField: 'excerpt',
+                    urlPrefix: 'blog',
+                    directory: 'seo/posts',
+                ),
             ]);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Celios\Core\Filament\Resources\Categories\Schemas;
 
+use Celios\Core\Filament\Helpers\SeoSchemaHelper;
 use Celios\Core\Models\Category;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -91,6 +92,13 @@ class CategoryForm
                                     ->inline(false),
                             ]),
                     ]),
+
+                SeoSchemaHelper::make(
+                    fallbackTitleField: 'title',
+                    fallbackDescriptionField: 'description',
+                    urlPrefix: 'blog/category',
+                    directory: 'seo/categories',
+                ),
             ]);
     }
 }

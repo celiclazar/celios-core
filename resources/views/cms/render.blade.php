@@ -17,22 +17,11 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', $currentLocale) }}" class="{{ is_dark_frontend_theme() ? 'dark' : '' }}" data-frontend-theme="{{ setting('frontend_theme', 'ocean') }}">
 <head>
-    {{-- Canonical URL aligned with SitemapGenerator and Page::getUrl() --}}
-    <link rel="canonical" href="{{ $page->getUrl($currentLocale) }}" />
-
-    {{-- Multilingual Hreflang Tags --}}
-    @foreach($availableLocales as $lang)
-        @if(!empty($page->getTranslation('slug', $lang, false)))
-            <link rel="alternate" hreflang="{{ $lang }}" href="{{ $page->getUrl($lang) }}" />
-        @endif
-    @endforeach
-    <link rel="alternate" hreflang="x-default" href="{{ $page->getUrl($defaultLocale) }}" />
-
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     @include('partials.brand-head')
 
-    <title>{{ $page->getTranslation('title', $currentLocale) }}</title>
+    <x-celios::seo-head :model="$page" :locale="$currentLocale" :blocks="$pageBlocks" :preview="$isPreviewMode" />
 
     @include('partials.frontend-assets', ['needsSlider' => $needsSlider, 'needsLightbox' => $needsLightbox])
 </head>

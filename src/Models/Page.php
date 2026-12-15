@@ -5,6 +5,7 @@ namespace Celios\Core\Models;
 use Celios\Core\Enums\PageType;
 use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Traits\HasLocalizedDisplay;
+use Celios\Core\Traits\HasSeo;
 use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,7 +15,7 @@ use Spatie\Translatable\HasTranslations;
 
 class Page extends Model
 {
-    use HasLocalizedDisplay, HasTranslations, SyncsLocalizedSlugs;
+    use HasLocalizedDisplay, HasSeo, HasTranslations, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'title',
@@ -23,6 +24,7 @@ class Page extends Model
         'content',
         'is_visible',
         'draft_content',
+        'seo',
     ];
 
     public $translatable = [
@@ -37,6 +39,7 @@ class Page extends Model
         'content' => 'array',
         'is_visible' => 'boolean',
         'draft_content' => 'array',
+        'seo' => 'array',
     ];
 
     /**

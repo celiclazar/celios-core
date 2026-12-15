@@ -92,6 +92,7 @@ use Celios\Core\Services\Security\CaptchaService;
 use Celios\Core\Services\Security\ClamAvFileScanner;
 use Celios\Core\Services\Security\FileScannerInterface;
 use Celios\Core\Services\Security\NullFileScanner;
+use Celios\Core\Services\Seo\SeoService;
 use Celios\Core\Services\Shield\CeliosShield;
 use Celios\Core\Services\ThemeInstallerService;
 use Celios\Core\Services\ThemeManager;
@@ -99,6 +100,7 @@ use Celios\Core\Support\Assets\CeliosAssets;
 use Celios\Core\Support\Assets\CssGenerator;
 use Celios\Core\Support\Themes\ThemePaletteRegistry;
 use Celios\Core\View\Components\Content as ContentComponent;
+use Celios\Core\View\Components\SeoHead as SeoHeadComponent;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -229,6 +231,7 @@ class CeliosServiceProvider extends ServiceProvider
         // Register Theme Engine Services
         $this->app->singleton(ThemeManager::class);
         $this->app->singleton(ThemeInstallerService::class);
+        $this->app->singleton(SeoService::class);
 
         // Register OOP Content Rendering & Caching Engine (scoped for Octane / queue safety)
         $this->app->scoped(ContentCacheManager::class);
@@ -352,8 +355,9 @@ class CeliosServiceProvider extends ServiceProvider
         // 2b. Boot Active Custom Theme (Prepends Theme View Path to Cascade)
         $this->app->make(ThemeManager::class)->boot();
 
-        // 2c. Register <x-celios::content> Blade component & backwards-compatible block view composer
+        // 2c. Register <x-celios::content> & <x-celios::seo-head> Blade components & backwards-compatible block view composer
         Blade::component('celios::content', ContentComponent::class);
+        Blade::component('celios::seo-head', SeoHeadComponent::class);
         $this->app['view']->composer(
             ['components.blocks.*', 'celios::components.blocks.*'],
             BlockViewComposer::class

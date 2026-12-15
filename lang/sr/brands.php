@@ -39,6 +39,7 @@ return [
     'logo_light' => 'Logotip za svetlu temu',
     'logo_dark' => 'Logotip za tamnu temu',
     'favicon' => 'Favicon sajta',
+    'default_og_image' => 'Podrazumevana OG slika (1200×630)',
 
     // Contact
     'company_name' => 'Pravni naziv kompanije',

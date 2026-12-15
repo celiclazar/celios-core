@@ -3,6 +3,7 @@
 namespace Celios\Core\Filament\Resources\Pages\Schemas;
 
 use Celios\Core\Enums\PageType;
+use Celios\Core\Filament\Helpers\SeoSchemaHelper;
 use Celios\Core\Models\Page;
 use Celios\Core\Services\ModuleManager;
 use Filament\Forms\Components\Builder;
@@ -79,6 +80,11 @@ class PageForm
                     ->blockIcons()
                     ->blockPickerColumns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->columnSpanFull(),
+
+                SeoSchemaHelper::make(
+                    fallbackTitleField: 'title',
+                    directory: 'seo/pages',
+                ),
             ]);
     }
 
