@@ -70,4 +70,8 @@ return [
     // Brands & Multi-domain
     'brands' => 'Brendovi',
     'brand_single' => 'Brend',
+
+    // Redirects
+    'redirects' => 'Redirekcije',
+    'redirect_single' => 'Redirekcija',
 ];

@@ -435,12 +435,17 @@ class SeoService
             return url('/'.ltrim($safe, '/'));
         }
 
-        // Strict absolute http(s) URL
-        if (
-            (str_starts_with($safe, 'http://') || str_starts_with($safe, 'https://'))
-            && filter_var($safe, FILTER_VALIDATE_URL) !== false
-        ) {
-            return $safe;
+        // Strict absolute http(s) URL (normalize scheme casing)
+        if (preg_match('/^https?:\/\//i', $safe) === 1) {
+            $normalizedScheme = preg_replace_callback(
+                '/^https?:/i',
+                static fn (array $matches): string => strtolower($matches[0]),
+                $safe
+            ) ?? $safe;
+
+            if (filter_var($normalizedScheme, FILTER_VALIDATE_URL) !== false) {
+                return $normalizedScheme;
+            }
         }
 
         return null;

@@ -11,6 +11,7 @@ use Celios\Core\Http\Controllers\Api\V1\NewsletterController;
 use Celios\Core\Http\Controllers\Api\V1\PageController;
 use Celios\Core\Http\Controllers\Api\V1\PostController;
 use Celios\Core\Http\Controllers\Api\V1\ProfileController;
+use Celios\Core\Http\Controllers\Api\V1\RedirectController;
 use Celios\Core\Http\Controllers\Api\V1\SectionController;
 use Celios\Core\Http\Controllers\Api\V1\SettingsController;
 use Celios\Core\Http\Controllers\Api\V1\SystemController;
@@ -162,6 +163,14 @@ Route::prefix('v1')->group(function () {
             ->middleware('module:activity_log');
         Route::get('/notifications', [SystemController::class, 'notifications']);
         Route::post('/notifications/{id}/read', [SystemController::class, 'markNotificationRead']);
+
+        // Redirects
+        Route::get('/redirects', [RedirectController::class, 'index']);
+        Route::post('/redirects', [RedirectController::class, 'store']);
+        Route::post('/redirects/import', [RedirectController::class, 'import']);
+        Route::get('/redirects/{redirect}', [RedirectController::class, 'show']);
+        Route::put('/redirects/{redirect}', [RedirectController::class, 'update']);
+        Route::delete('/redirects/{redirect}', [RedirectController::class, 'destroy']);
 
         // Blog & Categories
         Route::middleware('module:blog')->group(function () {

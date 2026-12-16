@@ -77,4 +77,8 @@ return [
     // Brands & Multi-domain
     'brands' => 'Brands',
     'brand_single' => 'Brand',
+
+    // Redirects
+    'redirects' => 'Redirects',
+    'redirect_single' => 'Redirect',
 ];

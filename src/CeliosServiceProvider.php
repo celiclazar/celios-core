@@ -18,6 +18,7 @@ use Celios\Core\Http\Middleware\AdminAccess;
 use Celios\Core\Http\Middleware\ApiLocalizationMiddleware;
 use Celios\Core\Http\Middleware\EnsureModuleEnabled;
 use Celios\Core\Http\Middleware\EnsureUserIsActive;
+use Celios\Core\Http\Middleware\HandleCmsRedirects;
 use Celios\Core\Http\Middleware\LocalizationMiddleware;
 use Celios\Core\Http\Middleware\SecurityHeadersMiddleware;
 use Celios\Core\Listeners\SecurityEventSubscriber;
@@ -36,6 +37,7 @@ use Celios\Core\Models\NewsletterSubscriber;
 use Celios\Core\Models\Page;
 use Celios\Core\Models\PageRevision;
 use Celios\Core\Models\Post;
+use Celios\Core\Models\Redirect;
 use Celios\Core\Models\Section;
 use Celios\Core\Models\Setting;
 use Celios\Core\Models\User;
@@ -56,6 +58,7 @@ use Celios\Core\Policies\NewsletterSubscriberPolicy;
 use Celios\Core\Policies\PagePolicy;
 use Celios\Core\Policies\PageRevisionPolicy;
 use Celios\Core\Policies\PostPolicy;
+use Celios\Core\Policies\RedirectPolicy;
 use Celios\Core\Policies\RolePolicy;
 use Celios\Core\Policies\SectionPolicy;
 use Celios\Core\Policies\UserPolicy;
@@ -88,6 +91,7 @@ use Celios\Core\Rendering\ContentCacheManager;
 use Celios\Core\Rendering\ContentRenderer;
 use Celios\Core\Rendering\View\BlockViewComposer;
 use Celios\Core\Services\ModuleManager;
+use Celios\Core\Services\Redirects\RedirectService;
 use Celios\Core\Services\Security\CaptchaService;
 use Celios\Core\Services\Security\ClamAvFileScanner;
 use Celios\Core\Services\Security\FileScannerInterface;
@@ -232,6 +236,7 @@ class CeliosServiceProvider extends ServiceProvider
         $this->app->singleton(ThemeManager::class);
         $this->app->singleton(ThemeInstallerService::class);
         $this->app->singleton(SeoService::class);
+        $this->app->singleton(RedirectService::class);
 
         // Register OOP Content Rendering & Caching Engine (scoped for Octane / queue safety)
         $this->app->scoped(ContentCacheManager::class);
@@ -389,6 +394,9 @@ class CeliosServiceProvider extends ServiceProvider
         if (! in_array(SecurityHeadersMiddleware::class, $middlewareGroups['web'] ?? [], true)) {
             $router->pushMiddlewareToGroup('web', SecurityHeadersMiddleware::class);
         }
+        if (! in_array(HandleCmsRedirects::class, $middlewareGroups['web'] ?? [], true)) {
+            $router->pushMiddlewareToGroup('web', HandleCmsRedirects::class);
+        }
         if (! in_array(ApiLocalizationMiddleware::class, $middlewareGroups['api'] ?? [], true)) {
             $router->pushMiddlewareToGroup('api', ApiLocalizationMiddleware::class);
         }
@@ -474,6 +482,7 @@ class CeliosServiceProvider extends ServiceProvider
         Gate::policy(NewsletterCampaign::class, NewsletterCampaignPolicy::class);
         Gate::policy(NewsletterSubscriber::class, NewsletterSubscriberPolicy::class);
         Gate::policy(Activity::class, ActivityPolicy::class);
+        Gate::policy(Redirect::class, RedirectPolicy::class);
 
         Gate::before(function ($user, string $ability, array $arguments = []) {
             // Defer User and Role checks to UserPolicy / RolePolicy so self-deletion,
@@ -501,6 +510,7 @@ class CeliosServiceProvider extends ServiceProvider
         $resetPerRequestState = static function (): void {
             Setting::forgetMemo();
             Brand::clearResolvedInstances();
+            Redirect::clearResolvedInstances();
         };
 
         $this->app->terminating($resetPerRequestState);
