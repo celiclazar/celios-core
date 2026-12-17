@@ -168,6 +168,67 @@ class CmsSlug extends Model
     }
 
     /**
+     * Check whether a localized slug is already claimed by another active record of the same model type.
+     */
+    public static function hasConflict(
+        string $modelClass,
+        string $locale,
+        string $slug,
+        int|string|null $ignoreId = null
+    ): bool {
+        try {
+            if (! static::hasSlugTable()) {
+                return false;
+            }
+
+            $cleanLocale = trim($locale);
+            $cleanSlug = ltrim(trim($slug), '/');
+            if ($cleanLocale === '' || $cleanSlug === '') {
+                return false;
+            }
+
+            return static::query()
+                ->where('sluggable_type', $modelClass)
+                ->where('locale', $cleanLocale)
+                ->where('slug', $cleanSlug)
+                ->when($ignoreId !== null, fn ($q) => $q->where('sluggable_id', '!=', $ignoreId))
+                ->exists();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Generate a unique localized slug for the given model class & locale, appending `-{$suffix}` / `-{$suffix}-2` as needed.
+     */
+    public static function makeUniqueSlug(
+        string $modelClass,
+        string $locale,
+        string $baseSlug,
+        string $suffix = 'copy',
+        int|string|null $ignoreId = null,
+        bool $alwaysAppendSuffix = false,
+    ): string {
+        $cleanBase = ltrim(trim($baseSlug), '/');
+        if ($cleanBase === '') {
+            $cleanBase = $suffix;
+        }
+
+        if (! $alwaysAppendSuffix && ! static::hasConflict($modelClass, $locale, $cleanBase, $ignoreId)) {
+            return $cleanBase;
+        }
+
+        $candidate = "{$cleanBase}-{$suffix}";
+        $counter = 2;
+        while (static::hasConflict($modelClass, $locale, $candidate, $ignoreId)) {
+            $candidate = "{$cleanBase}-{$suffix}-{$counter}";
+            $counter++;
+        }
+
+        return $candidate;
+    }
+
+    /**
      * Backfill existing rows from a translatable table into cms_slugs (idempotent).
      */
     public static function backfillTable(string $table, string $modelClass): int
@@ -178,34 +239,39 @@ class CmsSlug extends Model
 
         $inserted = 0;
         $now = now();
+        $hasSoftDeletes = Schema::hasColumn($table, 'deleted_at');
 
-        DB::table($table)->select(['id', 'slug'])->orderBy('id')->chunk(200, function ($rows) use ($modelClass, $now, &$inserted): void {
-            foreach ($rows as $row) {
-                $decoded = is_string($row->slug) ? json_decode($row->slug, true) : null;
-                if (! is_array($decoded)) {
-                    continue;
-                }
-
-                foreach ($decoded as $locale => $slug) {
-                    $cleanLocale = trim((string) $locale);
-                    $cleanSlug = ltrim(trim((string) $slug), '/');
-
-                    if ($cleanLocale === '' || $cleanSlug === '') {
+        DB::table($table)
+            ->select(['id', 'slug'])
+            ->when($hasSoftDeletes, fn ($q) => $q->whereNull('deleted_at'))
+            ->orderBy('id')
+            ->chunk(200, function ($rows) use ($modelClass, $now, &$inserted): void {
+                foreach ($rows as $row) {
+                    $decoded = is_string($row->slug) ? json_decode($row->slug, true) : null;
+                    if (! is_array($decoded)) {
                         continue;
                     }
 
-                    $count = DB::table('cms_slugs')->insertOrIgnore([
-                        'sluggable_type' => $modelClass,
-                        'sluggable_id' => $row->id,
-                        'locale' => $cleanLocale,
-                        'slug' => $cleanSlug,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ]);
-                    $inserted += $count;
+                    foreach ($decoded as $locale => $slug) {
+                        $cleanLocale = trim((string) $locale);
+                        $cleanSlug = ltrim(trim((string) $slug), '/');
+
+                        if ($cleanLocale === '' || $cleanSlug === '') {
+                            continue;
+                        }
+
+                        $count = DB::table('cms_slugs')->insertOrIgnore([
+                            'sluggable_type' => $modelClass,
+                            'sluggable_id' => $row->id,
+                            'locale' => $cleanLocale,
+                            'slug' => $cleanSlug,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                        $inserted += $count;
+                    }
                 }
-            }
-        });
+            });
 
         return $inserted;
     }

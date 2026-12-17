@@ -10,7 +10,12 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\ForceDeleteBulkAction;
+use Filament\Actions\RestoreAction;
+use Filament\Actions\RestoreBulkAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -57,7 +62,7 @@ class MenusTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                //
+                TrashedFilter::make(),
             ])
             ->recordActions([
                 EditAction::make(),
@@ -65,19 +70,28 @@ class MenusTable
                     ->label(__('actions.manage_links'))
                     ->icon('heroicon-o-rectangle-group')
                     ->color('success')
+                    ->hidden(fn (Menu $record): bool => $record->trashed())
                     ->url(fn (Menu $record): string => MenuResource::getUrl('manage', ['record' => $record])),
+                RestoreAction::make(),
                 DeleteAction::make()
                     ->label(__('actions.delete'))
-                    ->hidden(fn (Menu $record): bool => $record->isSystem()),
+                    ->hidden(fn (Menu $record): bool => $record->isSystem() || $record->trashed()),
+                ForceDeleteAction::make()
+                    ->hidden(fn (Menu $record): bool => $record->isSystem() || ! $record->trashed()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    RestoreBulkAction::make(),
                     DeleteBulkAction::make()
                         ->label(__('actions.delete_selected'))
                         ->action(function (Collection $records) {
                             $records->reject(fn ($menu) => $menu instanceof Menu && $menu->isSystem())->each->delete();
                         }),
-                ])->label(__('actions.bulk_actions')),
+                    ForceDeleteBulkAction::make()
+                        ->action(function (Collection $records) {
+                            $records->reject(fn ($menu) => $menu instanceof Menu && $menu->isSystem())->each->forceDelete();
+                        }),
+                ])->label(fn () => __('actions.bulk_actions')),
             ]);
     }
 }

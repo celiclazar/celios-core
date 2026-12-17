@@ -45,6 +45,16 @@ class ContentCacheObserver
         $this->invalidateFor($model);
     }
 
+    public function restored(Model $model): void
+    {
+        $this->invalidateFor($model);
+    }
+
+    public function forceDeleted(Model $model): void
+    {
+        $this->invalidateFor($model);
+    }
+
     private function invalidateFor(Model $model): void
     {
         $domain = self::MODEL_DOMAIN_MAP[$model::class] ?? null;

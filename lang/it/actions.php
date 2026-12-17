@@ -25,4 +25,6 @@ return [
     'open_section' => 'Apri sezione in una nuova scheda',
     'open' => 'Apri',
     'actions' => 'Azioni',
+    'duplicate' => 'Duplica',
+    'duplicated_success' => 'Copia creata come bozza.',
 ];

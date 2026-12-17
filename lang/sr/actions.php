@@ -25,4 +25,6 @@ return [
     'open_section' => 'Otvori sekciju u novom tabu',
     'open' => 'Otvori',
     'actions' => 'Akcije',
+    'duplicate' => 'Dupliraj',
+    'duplicated_success' => 'Kopija je kreirana kao draft.',
 ];

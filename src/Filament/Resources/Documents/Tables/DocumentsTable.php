@@ -10,9 +10,14 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\ForceDeleteBulkAction;
+use Filament\Actions\RestoreAction;
+use Filament\Actions\RestoreBulkAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 
 class DocumentsTable
@@ -102,12 +107,15 @@ class DocumentsTable
                     ->options(collect(DocumentAccessLevel::cases())->mapWithKeys(fn (DocumentAccessLevel $lvl) => [
                         $lvl->value => $lvl->label(),
                     ])),
+
+                TrashedFilter::make(),
             ])
             ->recordActions([
                 Action::make('download')
                     ->label(__('documents.download'))
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('success')
+                    ->hidden(fn (Document $record): bool => $record->trashed())
                     ->url(fn (Document $record): string => route('documents.admin.download', $record->id))
                     ->openUrlInNewTab(),
 
@@ -115,15 +123,20 @@ class DocumentsTable
                     ->label(__('documents.preview'))
                     ->icon('heroicon-o-eye')
                     ->color('gray')
+                    ->hidden(fn (Document $record): bool => $record->trashed())
                     ->url(fn (Document $record): string => route('documents.admin.preview', $record->id))
                     ->openUrlInNewTab(),
 
                 EditAction::make(),
+                RestoreAction::make(),
                 DeleteAction::make(),
+                ForceDeleteAction::make(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    RestoreBulkAction::make(),
                     DeleteBulkAction::make(),
+                    ForceDeleteBulkAction::make(),
                 ]),
             ]);
     }

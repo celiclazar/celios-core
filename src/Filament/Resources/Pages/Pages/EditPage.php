@@ -4,9 +4,12 @@ namespace Celios\Core\Filament\Resources\Pages\Pages;
 
 use Celios\Core\Filament\Resources\Pages\PageResource;
 use Celios\Core\Models\Page;
+use Celios\Core\Services\ContentDuplicator;
 use Celios\Core\Services\ModuleManager;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\RestoreAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -125,13 +128,46 @@ class EditPage extends EditRecord
                     return url("/{$locale}/{$slug}?preview=true");
                 }),
 
+            Action::make('duplicate')
+                ->label(fn () => __('actions.duplicate'))
+                ->icon('heroicon-o-document-duplicate')
+                ->color('gray')
+                ->visible(function (): bool {
+                    /** @var Page $record */
+                    $record = $this->getRecord();
+
+                    return ! $record->trashed() && (auth()->user()?->can('create', Page::class) ?? false);
+                })
+                ->action(function (): void {
+                    /** @var Page $record */
+                    $record = $this->getRecord();
+                    $copy = app(ContentDuplicator::class)->duplicatePage($record);
+
+                    Notification::make()
+                        ->title(fn () => __('actions.duplicated_success'))
+                        ->success()
+                        ->send();
+
+                    $this->redirect(PageResource::getUrl('edit', ['record' => $copy]));
+                }),
+
+            RestoreAction::make(),
+
             DeleteAction::make()
                 ->label(fn () => __('actions.delete'))
                 ->hidden(function (): bool {
                     /** @var Page $record */
                     $record = $this->getRecord();
 
-                    return $record->isSystem();
+                    return $record->isSystem() || $record->trashed();
+                }),
+
+            ForceDeleteAction::make()
+                ->hidden(function (): bool {
+                    /** @var Page $record */
+                    $record = $this->getRecord();
+
+                    return $record->isSystem() || ! $record->trashed();
                 }),
         ];
     }

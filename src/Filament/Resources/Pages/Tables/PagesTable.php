@@ -4,6 +4,7 @@ namespace Celios\Core\Filament\Resources\Pages\Tables;
 
 use Celios\Core\Enums\PageType;
 use Celios\Core\Models\Page;
+use Celios\Core\Services\ContentDuplicator;
 use Celios\Core\Services\ModuleManager;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -11,10 +12,15 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\ForceDeleteBulkAction;
+use Filament\Actions\RestoreAction;
+use Filament\Actions\RestoreBulkAction;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Route;
@@ -73,13 +79,14 @@ class PagesTable
                     ->options(collect(PageType::cases())->mapWithKeys(fn (PageType $type) => [
                         $type->value => $type->label(),
                     ])),
+                TrashedFilter::make(),
             ])
             ->recordActions([
                 Action::make('visual_builder')
                     ->label('Visual')
                     ->icon('heroicon-o-paint-brush')
                     ->color('primary')
-                    ->visible(fn () => Route::has('admin.visual_builder.edit') && (
+                    ->visible(fn (Page $record) => ! $record->trashed() && Route::has('admin.visual_builder.edit') && (
                         (auth()->user() && (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('super-admin')))
                         || ModuleManager::isEnabled('visual_builder')
                     ))
@@ -96,6 +103,7 @@ class PagesTable
                         ->icon('heroicon-o-eye')
                         ->color('gray')
                         ->openUrlInNewTab()
+                        ->hidden(fn (Page $record): bool => $record->trashed())
                         ->url(function (Page $record): string {
                             $locale = app()->getLocale();
                             $slug = $record->getTranslation('slug', $locale, true);
@@ -109,7 +117,7 @@ class PagesTable
                         ->color('success')
                         ->authorize('update')
                         ->requiresConfirmation()
-                        ->hidden(fn (Page $record): bool => empty($record->draft_content))
+                        ->hidden(fn (Page $record): bool => $record->trashed() || empty($record->draft_content))
                         ->action(function (Page $record): void {
                             $record->publish(auth()->id());
 
@@ -119,17 +127,41 @@ class PagesTable
                                 ->send();
                         }),
 
+                    Action::make('duplicate')
+                        ->label(fn () => __('actions.duplicate'))
+                        ->icon('heroicon-o-document-duplicate')
+                        ->color('gray')
+                        ->visible(fn (Page $record): bool => ! $record->trashed() && (auth()->user()?->can('create', Page::class) ?? false))
+                        ->action(function (Page $record): void {
+                            app(ContentDuplicator::class)->duplicatePage($record);
+
+                            Notification::make()
+                                ->title(fn () => __('actions.duplicated_success'))
+                                ->success()
+                                ->send();
+                        }),
+
+                    RestoreAction::make(),
+
                     DeleteAction::make()
                         ->label(fn () => __('actions.delete'))
-                        ->hidden(fn (Page $record): bool => $record->isSystem()),
+                        ->hidden(fn (Page $record): bool => $record->isSystem() || $record->trashed()),
+
+                    ForceDeleteAction::make()
+                        ->hidden(fn (Page $record): bool => $record->isSystem() || ! $record->trashed()),
                 ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    RestoreBulkAction::make(),
                     DeleteBulkAction::make()
                         ->label(fn () => __('actions.delete_selected'))
                         ->action(function (Collection $records) {
                             $records->reject(fn ($page) => $page instanceof Page && $page->isSystem())->each->delete();
+                        }),
+                    ForceDeleteBulkAction::make()
+                        ->action(function (Collection $records) {
+                            $records->reject(fn ($page) => $page instanceof Page && $page->isSystem())->each->forceDelete();
                         }),
                 ])->label(fn () => __('actions.bulk_actions')),
             ]);

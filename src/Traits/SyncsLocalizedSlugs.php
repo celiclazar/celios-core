@@ -140,6 +140,54 @@ trait SyncsLocalizedSlugs
         static::deleted(function (Model $model): void {
             CmsSlug::removeFor($model);
         });
+
+        if (method_exists(static::class, 'restoring')) {
+            static::restoring(function (Model $model): void {
+                if (! method_exists($model, 'getTranslations') || ! method_exists($model, 'setTranslations')) {
+                    return;
+                }
+
+                $slugs = $model->getTranslations('slug') ?: [];
+                if ($slugs === []) {
+                    return;
+                }
+
+                $changed = false;
+                foreach ($slugs as $locale => $slug) {
+                    if (! is_string($slug) || trim($slug) === '') {
+                        continue;
+                    }
+
+                    if (CmsSlug::hasConflict($model::class, (string) $locale, $slug, $model->getKey())) {
+                        $slugs[$locale] = CmsSlug::makeUniqueSlug(
+                            modelClass: $model::class,
+                            locale: (string) $locale,
+                            baseSlug: $slug,
+                            suffix: 'restored',
+                            ignoreId: $model->getKey(),
+                            alwaysAppendSuffix: true,
+                        );
+                        $changed = true;
+                    }
+                }
+
+                if ($changed) {
+                    $model->setTranslations('slug', $slugs);
+                }
+            });
+        }
+
+        if (method_exists(static::class, 'restored')) {
+            static::restored(function (Model $model): void {
+                if (method_exists($model, 'getTranslations')) {
+                    CmsSlug::syncFor($model, $model->getTranslations('slug') ?: []);
+                }
+
+                if (static::supportsAutoRedirects($model) && static::isPubliclyLiveForRedirect($model)) {
+                    static::clearShadowingRedirectsFor($model);
+                }
+            });
+        }
     }
 
     protected static function supportsAutoRedirects(Model $model): bool
@@ -149,6 +197,10 @@ trait SyncsLocalizedSlugs
 
     protected static function isPubliclyLiveForRedirect(Model $model): bool
     {
+        if (method_exists($model, 'trashed') && $model->trashed()) {
+            return false;
+        }
+
         if ($model instanceof Post) {
             return (bool) $model->is_published;
         }

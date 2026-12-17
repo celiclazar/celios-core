@@ -9,11 +9,12 @@ use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Translatable\HasTranslations;
 
 class Category extends Model
 {
-    use HasLocalizedDisplay, HasSeo, HasTranslations, SyncsLocalizedSlugs;
+    use HasLocalizedDisplay, HasSeo, HasTranslations, SoftDeletes, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'parent_id',
@@ -62,6 +63,10 @@ class Category extends Model
         });
 
         static::deleted(function (Category $category) {
+            app(MenuResolverService::class)->clearCacheForLinkable($category);
+        });
+
+        static::restored(function (Category $category) {
             app(MenuResolverService::class)->clearCacheForLinkable($category);
         });
     }

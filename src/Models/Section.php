@@ -5,10 +5,11 @@ namespace Celios\Core\Models;
 use Celios\Core\Rendering\Support\SectionStyle;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Section extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $table = 'sections';
 
@@ -37,6 +38,10 @@ class Section extends Model
         });
 
         static::deleted(function () {
+            Page::incrementCacheVersion();
+        });
+
+        static::restored(function () {
             Page::incrementCacheVersion();
         });
     }

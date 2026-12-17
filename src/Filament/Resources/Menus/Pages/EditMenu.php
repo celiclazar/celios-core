@@ -7,6 +7,8 @@ use Celios\Core\Models\Setting;
 use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Services\ThemeManager;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\RestoreAction;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Cache;
 
@@ -17,8 +19,11 @@ class EditMenu extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            RestoreAction::make(),
             DeleteAction::make()
-                ->hidden(fn ($record) => $record?->isSystem()),
+                ->hidden(fn ($record) => $record?->isSystem() || $record?->trashed()),
+            ForceDeleteAction::make()
+                ->hidden(fn ($record) => $record?->isSystem() || ! $record?->trashed()),
         ];
     }
 

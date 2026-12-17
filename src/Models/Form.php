@@ -7,12 +7,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User;
 use Spatie\Translatable\HasTranslations;
 
 class Form extends Model
 {
-    use HasFactory, HasLocalizedDisplay, HasTranslations;
+    use HasFactory, HasLocalizedDisplay, HasTranslations, SoftDeletes;
 
     protected $fillable = [
         'title',
@@ -111,7 +112,7 @@ class Form extends Model
             }
         });
 
-        static::deleting(function (Form $form) {
+        static::forceDeleting(function (Form $form) {
             $form->submissions()->select(['id', 'files'])->chunkById(100, function ($submissions): void {
                 foreach ($submissions as $submission) {
                     $submission->deleteStoredFiles();

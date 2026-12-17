@@ -8,13 +8,14 @@ use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Spatie\Translatable\HasTranslations;
 
 class Document extends Model
 {
-    use HasLocalizedDisplay, HasTranslations, SyncsLocalizedSlugs;
+    use HasLocalizedDisplay, HasTranslations, SoftDeletes, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'category_id',
@@ -70,7 +71,7 @@ class Document extends Model
             }
         });
 
-        static::deleted(function (Document $document) {
+        static::forceDeleted(function (Document $document) {
             if (filled($document->file_path)) {
                 try {
                     Storage::disk('documents')->delete($document->file_path);

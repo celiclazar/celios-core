@@ -9,13 +9,14 @@ use Celios\Core\Traits\HasSeo;
 use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Spatie\Translatable\HasTranslations;
 
 class Page extends Model
 {
-    use HasLocalizedDisplay, HasSeo, HasTranslations, SyncsLocalizedSlugs;
+    use HasLocalizedDisplay, HasSeo, HasTranslations, SoftDeletes, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'title',
@@ -116,6 +117,11 @@ class Page extends Model
         });
 
         static::deleted(function (Page $page) {
+            static::incrementCacheVersion();
+            app(MenuResolverService::class)->clearCacheForLinkable($page);
+        });
+
+        static::restored(function (Page $page) {
             static::incrementCacheVersion();
             app(MenuResolverService::class)->clearCacheForLinkable($page);
         });

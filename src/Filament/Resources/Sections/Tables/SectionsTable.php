@@ -3,13 +3,20 @@
 namespace Celios\Core\Filament\Resources\Sections\Tables;
 
 use Celios\Core\Models\Section;
+use Celios\Core\Services\ContentDuplicator;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Actions\ReplicateAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\ForceDeleteBulkAction;
+use Filament\Actions\RestoreAction;
+use Filament\Actions\RestoreBulkAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 
 class SectionsTable
@@ -65,19 +72,33 @@ class SectionsTable
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->filters([
+                TrashedFilter::make(),
+            ])
             ->recordActions([
                 EditAction::make(),
-                ReplicateAction::make()
-                    ->excludeAttributes(['slug'])
-                    ->beforeReplicaSaved(function (Section $replica) {
-                        $replica->name = $replica->name.' (Kopija)';
-                        $replica->slug = null;
+                Action::make('duplicate')
+                    ->label(fn () => __('actions.duplicate'))
+                    ->icon('heroicon-o-document-duplicate')
+                    ->color('gray')
+                    ->visible(fn (Section $record): bool => ! $record->trashed() && (auth()->user()?->can('create', Section::class) ?? false))
+                    ->action(function (Section $record): void {
+                        app(ContentDuplicator::class)->duplicateSection($record);
+
+                        Notification::make()
+                            ->title(fn () => __('actions.duplicated_success'))
+                            ->success()
+                            ->send();
                     }),
+                RestoreAction::make(),
                 DeleteAction::make(),
+                ForceDeleteAction::make(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    RestoreBulkAction::make(),
                     DeleteBulkAction::make(),
+                    ForceDeleteBulkAction::make(),
                 ]),
             ]);
     }

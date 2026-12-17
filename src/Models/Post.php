@@ -8,11 +8,12 @@ use Celios\Core\Traits\HasSeo;
 use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Translatable\HasTranslations;
 
 class Post extends Model
 {
-    use HasLocalizedDisplay, HasSeo, HasTranslations, SyncsLocalizedSlugs;
+    use HasLocalizedDisplay, HasSeo, HasTranslations, SoftDeletes, SyncsLocalizedSlugs;
 
     protected $fillable = [
         'category_id',
@@ -49,6 +50,10 @@ class Post extends Model
         });
 
         static::deleted(function (Post $post) {
+            app(MenuResolverService::class)->clearCacheForLinkable($post);
+        });
+
+        static::restored(function (Post $post) {
             app(MenuResolverService::class)->clearCacheForLinkable($post);
         });
     }

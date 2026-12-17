@@ -25,4 +25,6 @@ return [
     'open_section' => 'Open section in new tab',
     'open' => 'Open',
     'actions' => 'Actions',
+    'duplicate' => 'Duplicate',
+    'duplicated_success' => 'Copied as draft.',
 ];

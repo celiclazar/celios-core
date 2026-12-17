@@ -5,10 +5,13 @@ namespace Celios\Core\Models;
 use Celios\Core\Services\MenuResolverService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class Menu extends Model
 {
+    use SoftDeletes;
+
     public const SYSTEM_KEYS = ['header', 'footer'];
 
     protected $fillable = ['key', 'name'];
@@ -26,7 +29,7 @@ class Menu extends Model
                 $baseKey = $baseKey ?: 'menu';
                 $key = $baseKey;
                 $counter = 1;
-                while (static::where('key', $key)->exists()) {
+                while (static::withTrashed()->where('key', $key)->exists()) {
                     $key = "{$baseKey}_{$counter}";
                     $counter++;
                 }
@@ -43,6 +46,10 @@ class Menu extends Model
         });
 
         static::deleted(function (Menu $menu) {
+            app(MenuResolverService::class)->clearCache($menu->key);
+        });
+
+        static::restored(function (Menu $menu) {
             app(MenuResolverService::class)->clearCache($menu->key);
         });
 
