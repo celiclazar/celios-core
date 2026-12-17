@@ -54,15 +54,27 @@ class CmsPageController extends Controller
                 }
 
                 if (is_array($cached)) {
-                    $page = (new Page)->newFromBuilder($cached['attributes']);
-                    $resolvedLocale = is_string($cached['locale'] ?? null) ? $cached['locale'] : null;
+                    $hydrated = (new Page)->newFromBuilder($cached['attributes']);
+                    if ($hydrated->isPublishedNow()) {
+                        $page = $hydrated;
+                        $resolvedLocale = is_string($cached['locale'] ?? null) ? $cached['locale'] : null;
+                    } else {
+                        Cache::forget($cacheKey);
+                        [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
+                    }
                 } else {
                     [$page, $resolvedLocale] = $this->resolvePageAndLocale($locale, $slug);
+
+                    $ttl = 86400;
+                    $untilChange = $page->secondsUntilNextPublishStateChange();
+                    if ($untilChange !== null) {
+                        $ttl = min($ttl, max(1, $untilChange));
+                    }
 
                     Cache::put($cacheKey, [
                         'attributes' => $page->getAttributes(),
                         'locale' => $resolvedLocale,
-                    ], 86400);
+                    ], $ttl);
                 }
             } catch (\Throwable $e) {
                 if ($e instanceof ModelNotFoundException) {
@@ -149,9 +161,9 @@ class CmsPageController extends Controller
         $page = null;
         $resolvedLocale = null;
 
-        $baseQuery = fn () => Page::query()->when(! $includeHidden, fn ($q) => $q->where('is_visible', true));
+        $baseQuery = fn () => Page::query()->when(! $includeHidden, fn ($q) => $q->published());
 
-        // Step 1: Explicit locale prefix (e.g. /en/about or /en)
+        // Step 1: Explicit locale prefix (e.g. /en/about, /en/services/web-design, or /en)
         if (in_array($locale, $supportedLocales, true)) {
             $resolvedLocale = $locale;
             App::setLocale($locale);
@@ -165,14 +177,15 @@ class CmsPageController extends Controller
                     })
                     ->first();
             } else {
-                $page = $this->findPageByIndexedSlug($slug, $currentLocale, $includeHidden)
-                    ?? $baseQuery()->where("slug->{$currentLocale}", $slug)->first();
+                $cleanSlug = ltrim((string) $slug, '/');
+                $page = $this->findPageByIndexedSlug($cleanSlug, $currentLocale, $includeHidden)
+                    ?? $this->findPageByNestedSlugFallback($cleanSlug, $currentLocale, $includeHidden);
             }
         }
 
         // Step 2: Unprefixed slug or fallback cross-locale lookup
         if (! $page) {
-            $targetSlug = $slug ?: $locale;
+            $targetSlug = ltrim((string) ($slug ?: $locale), '/');
 
             if (empty($targetSlug) || $targetSlug === '/' || $targetSlug === 'home') {
                 $page = $baseQuery()
@@ -181,7 +194,7 @@ class CmsPageController extends Controller
             }
 
             if (! $page) {
-                $indexedMatch = $this->findPageByIndexedSlugAnyLocale((string) $targetSlug, $supportedLocales, $includeHidden);
+                $indexedMatch = $this->findPageByIndexedSlugAnyLocale($targetSlug, $supportedLocales, $includeHidden);
 
                 if ($indexedMatch !== null) {
                     [$page, $resolvedLocale] = $indexedMatch;
@@ -189,26 +202,48 @@ class CmsPageController extends Controller
                         App::setLocale($resolvedLocale);
                     }
                 } else {
-                    $page = $baseQuery()
-                        ->where(function ($query) use ($targetSlug, $supportedLocales) {
-                            foreach ($supportedLocales as $lang) {
-                                $query->orWhere("slug->{$lang}", $targetSlug);
-                            }
-                        })
-                        ->firstOrFail();
-
                     foreach ($supportedLocales as $lang) {
-                        if ($page->getTranslation('slug', $lang) === $targetSlug) {
+                        $candidate = $this->findPageByNestedSlugFallback($targetSlug, $lang, $includeHidden);
+                        if ($candidate) {
+                            $page = $candidate;
                             $resolvedLocale = $lang;
                             App::setLocale($lang);
                             break;
                         }
+                    }
+
+                    if (! $page) {
+                        throw (new ModelNotFoundException)->setModel(Page::class);
                     }
                 }
             }
         }
 
         return [$page, $resolvedLocale];
+    }
+
+    protected function findPageByNestedSlugFallback(string $slugPath, string $locale, bool $includeHidden): ?Page
+    {
+        $cleanPath = trim($slugPath, '/');
+        if ($cleanPath === '') {
+            return null;
+        }
+
+        $segments = explode('/', $cleanPath);
+        $leaf = end($segments);
+
+        $candidates = Page::query()
+            ->when(! $includeHidden, fn ($q) => $q->published())
+            ->where("slug->{$locale}", $leaf)
+            ->get();
+
+        foreach ($candidates as $candidate) {
+            if ($candidate->getNestedSlug($locale) === $cleanPath) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     protected function findPageByIndexedSlug(string $slug, string $locale, bool $includeHidden): ?Page
@@ -220,7 +255,7 @@ class CmsPageController extends Controller
 
             $slugRow = CmsSlug::where('sluggable_type', Page::class)
                 ->where('locale', $locale)
-                ->where('slug', ltrim($slug, '/'))
+                ->where('slug', trim($slug, '/'))
                 ->first();
 
             if (! $slugRow) {
@@ -229,7 +264,7 @@ class CmsPageController extends Controller
 
             return Page::query()
                 ->whereKey($slugRow->sluggable_id)
-                ->when(! $includeHidden, fn ($q) => $q->where('is_visible', true))
+                ->when(! $includeHidden, fn ($q) => $q->published())
                 ->first();
         } catch (\Throwable) {
             return null;
@@ -248,7 +283,7 @@ class CmsPageController extends Controller
             }
 
             $rows = CmsSlug::where('sluggable_type', Page::class)
-                ->where('slug', ltrim($slug, '/'))
+                ->where('slug', trim($slug, '/'))
                 ->whereIn('locale', $supportedLocales)
                 ->get();
 
@@ -262,7 +297,7 @@ class CmsPageController extends Controller
             foreach ($ordered as $row) {
                 $page = Page::query()
                     ->whereKey($row->sluggable_id)
-                    ->when(! $includeHidden, fn ($q) => $q->where('is_visible', true))
+                    ->when(! $includeHidden, fn ($q) => $q->published())
                     ->first();
 
                 if ($page) {

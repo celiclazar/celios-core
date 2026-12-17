@@ -44,7 +44,7 @@ trait SyncsLocalizedSlugs
             }
 
             $slugDirty = $model->isDirty('slug');
-            $parentDirty = $model instanceof Category && $model->isDirty('parent_id');
+            $parentDirty = ($model instanceof Category || $model instanceof Page) && $model->isDirty('parent_id');
             if (! $slugDirty && ! $parentDirty) {
                 return;
             }
@@ -62,11 +62,11 @@ trait SyncsLocalizedSlugs
 
             $oldPaths = static::extractRedirectablePaths($original);
 
-            // Nested category URLs embed every ancestor slug, so snapshot visible descendants too
+            // Nested Category & Page URLs embed every ancestor slug, so snapshot visible descendants too
             // (DB still holds the pre-update state at this point).
             $descendantOldPaths = [];
-            if ($model instanceof Category && $model->exists) {
-                foreach (static::loadDescendantCategories($model) as $descendant) {
+            if (($model instanceof Category || $model instanceof Page) && $model->exists) {
+                foreach (static::loadDescendants($model) as $descendant) {
                     if (! static::isPubliclyLiveForRedirect($descendant)) {
                         continue;
                     }
@@ -97,8 +97,18 @@ trait SyncsLocalizedSlugs
         });
 
         static::saved(function (Model $model): void {
-            if (method_exists($model, 'getTranslations')) {
-                CmsSlug::syncFor($model, $model->getTranslations('slug') ?: []);
+            if (($model instanceof Category || $model instanceof Page) && $model->wasChanged('parent_id')) {
+                $model->unsetRelation('parent');
+            }
+
+            static::syncModelSlugs($model);
+
+            // Re-sync indexed nested slugs for descendant pages whenever a parent page's slug or parent changes.
+            if ($model instanceof Page && ($model->wasChanged('slug') || $model->wasChanged('parent_id'))) {
+                foreach (static::loadDescendants($model) as $descendantPage) {
+                    $descendantPage->unsetRelation('parent');
+                    static::syncModelSlugs($descendantPage);
+                }
             }
 
             if (static::$pendingRedirectOldPaths === null || ! isset(static::$pendingRedirectOldPaths[$model])) {
@@ -107,10 +117,6 @@ trait SyncsLocalizedSlugs
 
             $pending = static::$pendingRedirectOldPaths[$model];
             unset(static::$pendingRedirectOldPaths[$model]);
-
-            if ($model instanceof Category && $model->wasChanged('parent_id')) {
-                $model->unsetRelation('parent');
-            }
 
             $service = app(RedirectService::class);
 
@@ -121,11 +127,12 @@ trait SyncsLocalizedSlugs
             static::clearShadowingRedirectsFor($model);
 
             if ($pending['descendants'] !== []) {
-                $descendants = Category::query()
+                $descendants = ($model instanceof Page ? Page::query() : Category::query())
                     ->whereKey(array_keys($pending['descendants']))
                     ->get();
 
                 foreach ($descendants as $descendant) {
+                    $descendant->unsetRelation('parent');
                     $oldDescendantPaths = $pending['descendants'][(int) $descendant->getKey()] ?? [];
                     $newDescendantPaths = static::extractRedirectablePaths($descendant, forTarget: true);
 
@@ -158,15 +165,25 @@ trait SyncsLocalizedSlugs
                         continue;
                     }
 
-                    if (CmsSlug::hasConflict($model::class, (string) $locale, $slug, $model->getKey())) {
-                        $slugs[$locale] = CmsSlug::makeUniqueSlug(
-                            modelClass: $model::class,
-                            locale: (string) $locale,
-                            baseSlug: $slug,
-                            suffix: 'restored',
-                            ignoreId: $model->getKey(),
-                            alwaysAppendSuffix: true,
-                        );
+                    $lookupSlug = $model instanceof Page
+                        ? $model->getNestedSlug((string) $locale)
+                        : $slug;
+
+                    if (CmsSlug::hasConflict($model::class, (string) $locale, $lookupSlug, $model->getKey())) {
+                        $parentPrefix = '';
+                        if ($model instanceof Page && str_contains($lookupSlug, '/')) {
+                            $parentPrefix = substr($lookupSlug, 0, (int) strrpos($lookupSlug, '/') + 1);
+                        }
+
+                        $cleanLeaf = ltrim(trim($slug), '/');
+                        $candidateLeaf = "{$cleanLeaf}-restored";
+                        $counter = 2;
+                        while (CmsSlug::hasConflict($model::class, (string) $locale, $parentPrefix.$candidateLeaf, $model->getKey())) {
+                            $candidateLeaf = "{$cleanLeaf}-restored-{$counter}";
+                            $counter++;
+                        }
+
+                        $slugs[$locale] = $candidateLeaf;
                         $changed = true;
                     }
                 }
@@ -179,15 +196,36 @@ trait SyncsLocalizedSlugs
 
         if (method_exists(static::class, 'restored')) {
             static::restored(function (Model $model): void {
-                if (method_exists($model, 'getTranslations')) {
-                    CmsSlug::syncFor($model, $model->getTranslations('slug') ?: []);
-                }
+                static::syncModelSlugs($model);
 
                 if (static::supportsAutoRedirects($model) && static::isPubliclyLiveForRedirect($model)) {
                     static::clearShadowingRedirectsFor($model);
                 }
             });
         }
+    }
+
+    protected static function syncModelSlugs(Model $model): void
+    {
+        if (! method_exists($model, 'getTranslations')) {
+            return;
+        }
+
+        $rawSlugs = $model->getTranslations('slug') ?: [];
+        if ($model instanceof Page) {
+            $indexed = [];
+            foreach ($rawSlugs as $locale => $slug) {
+                if (! is_string($slug) || trim($slug) === '') {
+                    continue;
+                }
+                $indexed[(string) $locale] = $model->getNestedSlug((string) $locale);
+            }
+            CmsSlug::syncFor($model, $indexed);
+
+            return;
+        }
+
+        CmsSlug::syncFor($model, $rawSlugs);
     }
 
     protected static function supportsAutoRedirects(Model $model): bool
@@ -205,7 +243,11 @@ trait SyncsLocalizedSlugs
             return (bool) $model->is_published;
         }
 
-        if ($model instanceof Page || $model instanceof Category) {
+        if ($model instanceof Page) {
+            return $model->isPublishedNow();
+        }
+
+        if ($model instanceof Category) {
             return (bool) $model->is_visible;
         }
 
@@ -224,18 +266,20 @@ trait SyncsLocalizedSlugs
     }
 
     /**
-     * Breadth-first load of all descendant categories (cycle-safe, capped).
+     * Breadth-first load of all descendant pages or categories (cycle-safe, capped).
      *
-     * @return array<int, Category>
+     * @return array<int, Category|Page>
      */
-    protected static function loadDescendantCategories(Category $category): array
+    protected static function loadDescendants(Category|Page $root): array
     {
-        $visited = [(int) $category->getKey() => true];
-        $frontier = [(int) $category->getKey()];
+        $visited = [(int) $root->getKey() => true];
+        $frontier = [(int) $root->getKey()];
         $result = [];
 
         while ($frontier !== [] && count($result) < static::$maxRedirectDescendants) {
-            $children = Category::query()->whereIn('parent_id', $frontier)->get();
+            $children = ($root instanceof Page ? Page::query() : Category::query())
+                ->whereIn('parent_id', $frontier)
+                ->get();
             $frontier = [];
 
             foreach ($children as $child) {
@@ -311,7 +355,7 @@ trait SyncsLocalizedSlugs
             if ($model instanceof Page && $locale === $defaultLocale) {
                 $paths[$locale.static::$redirectAliasSuffix] = $forTarget
                     ? $path
-                    : (string) parse_url(url("/{$locale}/".ltrim($slug, '/')), PHP_URL_PATH);
+                    : (string) parse_url(url("/{$locale}/".ltrim($path, '/')), PHP_URL_PATH);
             }
         }
 

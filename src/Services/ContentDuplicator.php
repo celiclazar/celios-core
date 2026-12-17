@@ -13,10 +13,12 @@ class ContentDuplicator
 {
     public function duplicatePage(Page $page): Page
     {
+        $parentId = $page->isSystem() ? null : $page->parent_id;
         $titles = $this->appendTitleSuffix($page->getTranslations('title') ?: []);
-        $slugs = $this->generateUniqueLocalizedSlugs(Page::class, $page->getTranslations('slug') ?: []);
+        $slugs = $this->generateUniquePageSlugs($page, $parentId);
 
         return Page::create([
+            'parent_id' => $parentId,
             'title' => $titles,
             'slug' => $slugs,
             'type' => PageType::STANDARD,
@@ -24,6 +26,8 @@ class ContentDuplicator
             'draft_content' => $page->draft_content,
             'seo' => $page->seo,
             'is_visible' => false,
+            'published_at' => null,
+            'unpublished_at' => null,
         ]);
     }
 
@@ -115,6 +119,41 @@ class ContentDuplicator
             if (is_string($value) && trim($value) !== '') {
                 $result[(string) $locale] = trim($value).' (Copy)';
             }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function generateUniquePageSlugs(Page $page, ?int $parentId): array
+    {
+        $parent = $parentId !== null ? Page::query()->find($parentId) : null;
+        $result = [];
+
+        foreach ($page->getTranslations('slug') ?: [] as $locale => $slug) {
+            if (! is_string($slug) || trim($slug) === '') {
+                continue;
+            }
+
+            $cleanLeaf = ltrim(trim($slug), '/');
+            $parentPrefix = '';
+            if ($parent && ! $parent->isSystem()) {
+                $parentSlug = trim($parent->getNestedSlug((string) $locale), '/');
+                if ($parentSlug !== '' && $parentSlug !== 'home') {
+                    $parentPrefix = $parentSlug.'/';
+                }
+            }
+
+            $candidateLeaf = "{$cleanLeaf}-copy";
+            $counter = 2;
+            while (CmsSlug::hasConflict(Page::class, (string) $locale, $parentPrefix.$candidateLeaf)) {
+                $candidateLeaf = "{$cleanLeaf}-copy-{$counter}";
+                $counter++;
+            }
+
+            $result[(string) $locale] = $candidateLeaf;
         }
 
         return $result;

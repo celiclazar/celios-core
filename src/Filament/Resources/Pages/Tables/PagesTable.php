@@ -38,8 +38,18 @@ class PagesTable
 
                 TextColumn::make('slug')
                     ->label(fn () => __('fields.url_slug'))
-                    ->state(fn (Page $record): string => $record->displaySlug())
+                    ->state(fn (Page $record): string => $record->getNestedSlug())
                     ->searchable(),
+
+                TextColumn::make('parent.title')
+                    ->label(fn () => __('fields.parent_page'))
+                    ->state(fn (Page $record): string => $record->parent
+                        ? $record->parent->displayTitle()
+                        : __('fields.root_level')
+                    )
+                    ->badge()
+                    ->color(fn (Page $record): string => $record->parent ? 'info' : 'gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('type')
                     ->label(fn () => __('fields.page_type'))
@@ -57,9 +67,33 @@ class PagesTable
                     ->trueColor('warning')
                     ->falseColor('success'),
 
-                IconColumn::make('is_visible')
-                    ->label(fn () => __('fields.visible_on_site'))
-                    ->boolean(),
+                TextColumn::make('publishing_status')
+                    ->label(fn () => __('fields.publishing_status'))
+                    ->badge()
+                    ->state(fn (Page $record): string => match ($record->publishingStatus()) {
+                        'published' => __('fields.status_published'),
+                        'scheduled' => __('fields.status_scheduled'),
+                        'expired' => __('fields.status_expired'),
+                        default => __('fields.status_hidden'),
+                    })
+                    ->color(fn (Page $record): string => match ($record->publishingStatus()) {
+                        'published' => 'success',
+                        'scheduled' => 'warning',
+                        'expired' => 'danger',
+                        default => 'gray',
+                    }),
+
+                TextColumn::make('published_at')
+                    ->label(fn () => __('fields.published_at'))
+                    ->dateTime()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                TextColumn::make('unpublished_at')
+                    ->label(fn () => __('fields.unpublished_at'))
+                    ->dateTime()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('created_at')
                     ->label(fn () => __('fields.created_at'))
@@ -105,10 +139,7 @@ class PagesTable
                         ->openUrlInNewTab()
                         ->hidden(fn (Page $record): bool => $record->trashed())
                         ->url(function (Page $record): string {
-                            $locale = app()->getLocale();
-                            $slug = $record->getTranslation('slug', $locale, true);
-
-                            return url("/{$locale}/{$slug}?preview=true");
+                            return $record->getUrl(app()->getLocale()).'?preview=true';
                         }),
 
                     Action::make('publish')

@@ -13,7 +13,7 @@
 
 <!-- PODNOŽJE (FOOTER) -->
 <footer class="relative z-10 w-full bg-surface border-t border-surface-container-high mt-auto text-sm text-on-surface-variant">
-    <div class="max-w-max-content-width mx-auto px-gutter-md sm:px-gutter-lg py-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
+    <div class="max-w-max-content-width mx-auto px-5 sm:px-gutter-lg pt-7 pb-9 sm:py-8 flex flex-col md:flex-row md:items-center justify-between gap-3.5 md:gap-5">
 
         <!-- Brand & Contact Inline -->
         <div class="flex flex-wrap items-center gap-2 shrink-0">

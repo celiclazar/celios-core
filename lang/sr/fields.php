@@ -96,7 +96,16 @@ return [
     // Common entity attributes
     'active' => 'Aktivno',
     'is_published' => 'Objavljeno',
-    'published_at' => 'Objavljeno u',
+    'published_at' => 'Datum objave',
+    'published_at_helper' => 'Opciono. Ostavite prazno da stranica bude odmah vidljiva.',
+    'unpublished_at' => 'Datum isteka',
+    'unpublished_at_helper' => 'Opciono. Automatski sakriva stranicu nakon ovog datuma i vremena.',
+    'parent_page' => 'Nadređena stranica',
+    'publishing_status' => 'Status',
+    'status_published' => 'Objavljeno',
+    'status_scheduled' => 'Zakazano',
+    'status_expired' => 'Isteklo',
+    'status_hidden' => 'Skriveno',
     'order' => 'Redosled',
     'limit' => 'Limit',
 ];

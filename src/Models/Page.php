@@ -2,14 +2,17 @@
 
 namespace Celios\Core\Models;
 
+use Carbon\CarbonInterface;
 use Celios\Core\Enums\PageType;
 use Celios\Core\Services\MenuResolverService;
 use Celios\Core\Traits\HasLocalizedDisplay;
 use Celios\Core\Traits\HasSeo;
 use Celios\Core\Traits\SyncsLocalizedSlugs;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Spatie\Translatable\HasTranslations;
@@ -19,11 +22,14 @@ class Page extends Model
     use HasLocalizedDisplay, HasSeo, HasTranslations, SoftDeletes, SyncsLocalizedSlugs;
 
     protected $fillable = [
+        'parent_id',
         'title',
         'slug',
         'type',
         'content',
         'is_visible',
+        'published_at',
+        'unpublished_at',
         'draft_content',
         'seo',
     ];
@@ -34,11 +40,14 @@ class Page extends Model
     ];
 
     protected $casts = [
+        'parent_id' => 'integer',
         'title' => 'array',
         'slug' => 'array',
         'type' => PageType::class,
         'content' => 'array',
         'is_visible' => 'boolean',
+        'published_at' => 'datetime',
+        'unpublished_at' => 'datetime',
         'draft_content' => 'array',
         'seo' => 'array',
     ];
@@ -81,6 +90,9 @@ class Page extends Model
             }
 
             if ($page->isSystem()) {
+                // System pages always stay at root level
+                $page->parent_id = null;
+
                 // Enforce standardized slugs for all supported locales
                 $standardSlugs = $page->type->standardSlugs();
                 $currentSlugs = $page->getTranslations('slug') ?: [];
@@ -102,6 +114,27 @@ class Page extends Model
                 }
 
                 $page->setTranslations('title', $currentTitles);
+            } elseif ($page->parent_id !== null) {
+                $parent = static::withTrashed()->find($page->parent_id);
+                if ($parent && $parent->isSystem()) {
+                    throw new \InvalidArgumentException('System pages cannot be used as parent pages.');
+                }
+
+                if ($page->exists) {
+                    $selfId = (int) $page->getKey();
+                    $cursor = (int) $page->parent_id;
+                    $visited = [$selfId];
+                    $depth = 0;
+
+                    while ($cursor > 0 && $depth < 20) {
+                        if (in_array($cursor, $visited, true)) {
+                            throw new \InvalidArgumentException('Circular page hierarchy detected.');
+                        }
+                        $visited[] = $cursor;
+                        $cursor = (int) static::withTrashed()->whereKey($cursor)->value('parent_id');
+                        $depth++;
+                    }
+                }
             }
         });
 
@@ -125,6 +158,22 @@ class Page extends Model
             static::incrementCacheVersion();
             app(MenuResolverService::class)->clearCacheForLinkable($page);
         });
+    }
+
+    /**
+     * @return BelongsTo<Page, $this>
+     */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(Page::class, 'parent_id');
+    }
+
+    /**
+     * @return HasMany<Page, $this>
+     */
+    public function children(): HasMany
+    {
+        return $this->hasMany(Page::class, 'parent_id');
     }
 
     /**
@@ -198,6 +247,81 @@ class Page extends Model
             ->delete();
     }
 
+    /**
+     * Resolve the full hierarchical slug path for a given locale (e.g. `services/web-design`).
+     *
+     * @param  array<int, int>  $visited
+     */
+    public function getNestedSlug(?string $locale = null, array $visited = []): string
+    {
+        $locale = $locale ?? app()->getLocale();
+        $defaultLocale = config('locales.default', 'sr');
+
+        if ($this->type === PageType::HOME) {
+            return 'home';
+        }
+
+        $slug = $this->getTranslation('slug', $locale, false);
+
+        if (blank($slug)) {
+            $slug = $this->getTranslation('slug', $defaultLocale, false);
+        }
+
+        $cleanSlug = ltrim(trim((string) $slug), '/');
+        if ($cleanSlug === '' || $cleanSlug === 'home') {
+            return $cleanSlug;
+        }
+
+        $selfId = (int) $this->getKey();
+        if ($selfId > 0) {
+            $visited[] = $selfId;
+        }
+
+        if ($this->parent_id && count($visited) < 20 && ! in_array((int) $this->parent_id, $visited, true)) {
+            $parent = $this->relationLoaded('parent') ? $this->parent : $this->parent()->first();
+            if ($parent && ! $parent->isSystem()) {
+                $parentSlug = $parent->getNestedSlug($locale, $visited);
+                if (filled($parentSlug) && $parentSlug !== 'home') {
+                    return trim($parentSlug, '/').'/'.$cleanSlug;
+                }
+            }
+        }
+
+        return $cleanSlug;
+    }
+
+    /**
+     * Ordered ancestor chain from top-level parent down to this page (cycle-safe).
+     *
+     * @return array<int, self>
+     */
+    public function ancestorTrail(): array
+    {
+        $trail = [];
+        $visited = [];
+        $current = $this;
+
+        while ($current !== null && count($visited) < 10) {
+            $id = (int) $current->getKey();
+            if ($id > 0) {
+                if (in_array($id, $visited, true)) {
+                    break;
+                }
+                $visited[] = $id;
+            }
+
+            $trail[] = $current;
+
+            if ($current->parent_id) {
+                $current = $current->relationLoaded('parent') ? $current->parent : $current->parent()->first();
+            } else {
+                $current = null;
+            }
+        }
+
+        return array_reverse($trail);
+    }
+
     public function getUrl(?string $locale = null): string
     {
         $locale = $locale ?? app()->getLocale();
@@ -207,19 +331,136 @@ class Page extends Model
             return $locale === $defaultLocale ? url('/') : url("/{$locale}");
         }
 
-        $slug = $this->getTranslation('slug', $locale, false);
+        $slugPath = $this->getNestedSlug($locale);
 
-        if (blank($slug)) {
-            $slug = $this->getTranslation('slug', $defaultLocale, false);
-        }
-
-        if (blank($slug) || $slug === 'home') {
+        if (blank($slugPath) || $slugPath === 'home') {
             return $locale === $defaultLocale ? url('/') : url("/{$locale}");
         }
 
         return $locale === $defaultLocale
-            ? url('/'.ltrim($slug, '/'))
-            : url("/{$locale}/".ltrim($slug, '/'));
+            ? url('/'.ltrim($slugPath, '/'))
+            : url("/{$locale}/".ltrim($slugPath, '/'));
+    }
+
+    public function isPublishedNow(?CarbonInterface $at = null): bool
+    {
+        if (! (bool) $this->is_visible) {
+            return false;
+        }
+
+        if (method_exists($this, 'trashed') && $this->trashed()) {
+            return false;
+        }
+
+        $now = $at ?? now();
+
+        if ($this->published_at !== null && $this->published_at->gt($now)) {
+            return false;
+        }
+
+        if ($this->unpublished_at !== null && $this->unpublished_at->lte($now)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Human-readable publishing state: `published`, `scheduled`, `expired`, or `hidden`.
+     */
+    public function publishingStatus(?CarbonInterface $at = null): string
+    {
+        if (! (bool) $this->is_visible) {
+            return 'hidden';
+        }
+
+        $now = $at ?? now();
+
+        if ($this->published_at !== null && $this->published_at->gt($now)) {
+            return 'scheduled';
+        }
+
+        if ($this->unpublished_at !== null && $this->unpublished_at->lte($now)) {
+            return 'expired';
+        }
+
+        return 'published';
+    }
+
+    /**
+     * Seconds until this page's next scheduled publish/unpublish transition, or null if none is upcoming.
+     */
+    public function secondsUntilNextPublishStateChange(?CarbonInterface $at = null): ?int
+    {
+        $now = $at ?? now();
+        $candidates = [];
+
+        if ($this->published_at !== null && $this->published_at->gt($now)) {
+            $candidates[] = max(1, (int) $now->diffInSeconds($this->published_at, false));
+        }
+
+        if ($this->unpublished_at !== null && $this->unpublished_at->gt($now)) {
+            $candidates[] = max(1, (int) $now->diffInSeconds($this->unpublished_at, false));
+        }
+
+        return $candidates === [] ? null : min($candidates);
+    }
+
+    /**
+     * Compute a safe cache TTL capped to the earliest upcoming scheduled publish/unpublish transition across visible pages.
+     */
+    public static function nextScheduledTransitionTtl(?CarbonInterface $at = null, int $maxTtl = 86400): int
+    {
+        $now = $at ?? now();
+
+        try {
+            $nextPublish = static::query()
+                ->where('is_visible', true)
+                ->whereNotNull('published_at')
+                ->where('published_at', '>', $now)
+                ->min('published_at');
+
+            $nextUnpublish = static::query()
+                ->where('is_visible', true)
+                ->whereNotNull('unpublished_at')
+                ->where('unpublished_at', '>', $now)
+                ->min('unpublished_at');
+
+            $ttl = $maxTtl;
+
+            foreach ([$nextPublish, $nextUnpublish] as $timestamp) {
+                if (filled($timestamp)) {
+                    $diff = (int) $now->diffInSeconds(Carbon::parse($timestamp), false);
+                    if ($diff > 0) {
+                        $ttl = min($ttl, max(1, $diff));
+                    }
+                }
+            }
+
+            return max(1, $ttl);
+        } catch (\Throwable) {
+            return $maxTtl;
+        }
+    }
+
+    public function scopePublished($query, ?CarbonInterface $at = null)
+    {
+        $now = $at ?? now();
+
+        return $query->where('is_visible', true)
+            ->where(function ($q) use ($now) {
+                $q->whereNull('published_at')
+                    ->orWhere('published_at', '<=', $now);
+            })
+            ->where(function ($q) use ($now) {
+                $q->whereNull('unpublished_at')
+                    ->orWhere('unpublished_at', '>', $now);
+            });
+    }
+
+    public function scopeRoot($query)
+    {
+        return $query->whereNull('parent_id');
     }
 
     public function isSystem(): bool

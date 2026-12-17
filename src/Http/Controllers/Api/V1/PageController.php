@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PageController extends Controller
 {
@@ -25,7 +26,7 @@ class PageController extends Controller
         $perPage = min(max($request->integer('per_page', 25), 1), 100);
 
         $pages = Page::query()
-            ->where('is_visible', true)
+            ->published()
             ->orderBy('id')
             ->paginate($perPage)
             ->withQueryString();
@@ -58,7 +59,7 @@ class PageController extends Controller
         $locale = app()->getLocale();
 
         $page = Page::query()
-            ->where('is_visible', true)
+            ->published()
             ->where(function ($query) use ($locale) {
                 $query->where('type', PageType::HOME->value)
                     ->orWhere("slug->{$locale}", 'home');
@@ -69,28 +70,29 @@ class PageController extends Controller
     }
 
     /**
-     * Show published page by slug or ID (Public).
+     * Show published page by slug (flat or nested) or ID (Public).
      */
     public function show(string $slug): PageResource
     {
         $locale = app()->getLocale();
         $defaultLocale = config('locales.default', 'sr');
+        $cleanSlug = trim($slug, '/');
 
-        $indexed = CmsSlug::resolveModelId(Page::class, $slug, $locale, [$defaultLocale]);
+        $indexed = CmsSlug::resolveModelId(Page::class, $cleanSlug, $locale, [$defaultLocale]);
         $page = $indexed !== null
-            ? Page::query()->where('is_visible', true)->whereKey($indexed['id'])->first()
+            ? Page::query()->published()->whereKey($indexed['id'])->first()
             : null;
 
         if (! $page) {
             $page = Page::query()
-                ->where('is_visible', true)
-                ->where(function ($query) use ($slug, $locale, $defaultLocale) {
-                    $query->where("slug->{$locale}", $slug)
-                        ->orWhere("slug->{$defaultLocale}", $slug)
-                        ->orWhere('type', $slug);
+                ->published()
+                ->where(function ($query) use ($cleanSlug, $locale, $defaultLocale) {
+                    $query->where("slug->{$locale}", $cleanSlug)
+                        ->orWhere("slug->{$defaultLocale}", $cleanSlug)
+                        ->orWhere('type', $cleanSlug);
 
-                    if (ctype_digit($slug)) {
-                        $query->orWhere('id', (int) $slug);
+                    if (ctype_digit($cleanSlug)) {
+                        $query->orWhere('id', (int) $cleanSlug);
                     }
                 })
                 ->firstOrFail();
@@ -117,12 +119,15 @@ class PageController extends Controller
         $this->authorize('create', Page::class);
 
         $validated = $request->validate([
+            'parent_id' => ['nullable', 'integer', Rule::exists('pages', 'id')->whereNull('deleted_at')],
             'title' => ['required', 'array'],
             'slug' => ['required', 'array'],
             'type' => ['nullable', 'string', Rule::in(array_column(PageType::cases(), 'value'))],
             'content' => ['nullable', 'array'],
             'draft_content' => ['nullable', 'array'],
             'is_visible' => ['boolean'],
+            'published_at' => ['nullable', 'date'],
+            'unpublished_at' => ['nullable', 'date', 'after:published_at'],
             ...SeoService::validationRules(),
         ]);
 
@@ -139,12 +144,15 @@ class PageController extends Controller
         $this->authorize('update', $page);
 
         $validated = $request->validate([
+            'parent_id' => ['nullable', 'integer', Rule::exists('pages', 'id')->whereNull('deleted_at'), Rule::notIn([$page->id])],
             'title' => ['sometimes', 'required', 'array'],
             'slug' => ['sometimes', 'required', 'array'],
             'type' => ['nullable', 'string', Rule::in(array_column(PageType::cases(), 'value'))],
             'content' => ['nullable', 'array'],
             'draft_content' => ['nullable', 'array'],
             'is_visible' => ['boolean'],
+            'published_at' => ['nullable', 'date'],
+            'unpublished_at' => ['nullable', 'date', 'after:published_at'],
             ...SeoService::validationRules(),
         ]);
 
@@ -152,7 +160,13 @@ class PageController extends Controller
             $validated['seo'] = $page->mergeSeoData($validated['seo']);
         }
 
-        $page->update($validated);
+        try {
+            $page->update($validated);
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages([
+                'parent_id' => [$e->getMessage()],
+            ]);
+        }
 
         return new PageResource($page);
     }

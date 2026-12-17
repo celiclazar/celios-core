@@ -204,18 +204,18 @@
    -------------------------------------------------------------------------- */
 [data-frontend-theme="modern-builder"] {
     --color-surface: #090a0c;
-    --color-surface-bright: #18191d;
+    --color-surface-bright: #1c1d23;
     --color-surface-dim: #050507;
-    --color-surface-container-lowest: #0d0e11;
-    --color-surface-container-low: #111215;
-    --color-surface-container: #18191d;
-    --color-surface-container-high: #1c1d22;
-    --color-surface-container-highest: #22242a;
-    --color-surface-variant: #272930;
+    --color-surface-container-lowest: #0e0f13;
+    --color-surface-container-low: #15161b;
+    --color-surface-container: #1c1d23;
+    --color-surface-container-high: #2c2f38;
+    --color-surface-container-highest: #2a2c34;
+    --color-surface-variant: #353844;
     --color-surface-tint: #10b981;
 
     --color-on-surface: #f8fafc;
-    --color-on-surface-variant: #94a3b8;
+    --color-on-surface-variant: #b4c1d3;
     --color-on-background: #f8fafc;
     --color-inverse-surface: #f8fafc;
     --color-inverse-on-surface: #090a0c;
@@ -251,14 +251,18 @@
     --color-on-tertiary-fixed: #022c22;
     --color-on-tertiary-fixed-variant: #064e3b;
 
-    --color-outline: #3b3e47;
-    --color-outline-variant: #272930;
+    --color-outline: #4d5262;
+    --color-outline-variant: #353844;
 
     --color-error: #f87171;
     --color-error-dim: #ef4444;
     --color-error-container: #7f1d1d;
     --color-on-error: #450a0a;
     --color-on-error-container: #fee2e2;
+
+    --celios-orbit-solid: #454957;
+    --celios-orbit-dashed: #5a6070;
+    --celios-cosmic-accent: #6b7284;
 }
 
 html {
@@ -293,6 +297,12 @@ html {
     }
 }
 
+@keyframes celios-spin-reverse {
+    to {
+        transform: rotate(-360deg);
+    }
+}
+
 @keyframes celios-fly {
     0% {
         opacity: 0;
@@ -313,10 +323,10 @@ html {
 
 @keyframes celios-twinkle {
     0%, 100% {
-        opacity: 0.12;
+        opacity: 0.4;
     }
     50% {
-        opacity: 0.85;
+        opacity: 1;
     }
 }
 
@@ -353,16 +363,20 @@ html {
     animation: celios-spin 30s linear infinite;
 }
 
+.celios-orb-reverse {
+    animation: celios-spin-reverse 40s linear infinite;
+}
+
 .celios-cell {
-    background: var(--color-surface-container-low, #111215);
-    border: 1px solid var(--color-outline-variant, #272930);
+    background: var(--color-surface-container-low, #15161b);
+    border: 1px solid var(--color-outline-variant, #353844);
     border-radius: 16px;
     transition: background 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
 }
 
 .celios-cell:hover {
-    background: var(--color-surface-container, #18191d);
-    border-color: var(--color-outline, #373a46);
+    background: var(--color-surface-container, #1c1d23);
+    border-color: var(--color-outline, #4d5262);
 }
 
 .celios-comet {
@@ -372,7 +386,7 @@ html {
     border-radius: 2px;
     opacity: 0;
     transform-origin: 100% 50%;
-    background: linear-gradient(90deg, transparent, var(--color-on-surface-variant, #94a3b8));
+    background: linear-gradient(90deg, transparent, var(--color-on-surface-variant, #b4c1d3));
     animation: celios-fly 12s linear infinite;
 }
 
@@ -402,20 +416,45 @@ html {
     animation: celios-twinkle 4s ease-in-out infinite;
 }
 
+.celios-star-emerald {
+    background: var(--color-primary, #10b981);
+}
+
 .celios-planet {
     position: absolute;
     border-radius: 50%;
-    background: var(--color-surface-container, #18191d);
-    border: 1px solid var(--color-outline-variant, #272930);
+    border: 1px solid var(--celios-cosmic-accent, var(--color-outline, #6b7284));
     animation: celios-bob 8s ease-in-out infinite;
+}
+
+.celios-planet-filled {
+    background: var(--color-surface-container-highest, #2a2c34);
 }
 
 .celios-plus {
     position: absolute;
     font-size: 14px;
     line-height: 14px;
-    color: var(--color-outline-variant, #272930);
+    color: var(--celios-cosmic-accent, var(--color-outline, #6b7284));
     font-weight: 600;
+}
+
+.celios-orbit-ring-solid {
+    border: 1px solid var(--celios-orbit-solid, var(--color-outline-variant, #454957));
+}
+
+.celios-orbit-ring-dashed {
+    border: 1px dashed var(--celios-orbit-dashed, var(--color-outline, #5a6070));
+}
+
+.celios-arc-spinner {
+    border: 2px solid transparent;
+    border-top-color: var(--color-primary, #10b981);
+    border-right-color: var(--celios-orbit-solid, var(--color-outline-variant, #454957));
+}
+
+.celios-mobile-drawer {
+    transition: clip-path 0.7s cubic-bezier(0.65, 0, 0.35, 1), visibility 0.7s;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -425,6 +464,7 @@ html {
     .celios-pop,
     .celios-orb,
     .celios-orb-slow,
+    .celios-orb-reverse,
     .celios-star,
     .celios-planet {
         animation: none;
@@ -432,6 +472,11 @@ html {
 
     .celios-comet {
         display: none;
+    }
+
+    .celios-mobile-drawer,
+    .celios-mobile-drawer * {
+        transition: none !important;
     }
 }
 

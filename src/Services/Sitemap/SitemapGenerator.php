@@ -54,7 +54,8 @@ class SitemapGenerator
         }
 
         try {
-            $cached = Cache::remember($cacheKey, $cacheTtl, function () {
+            $effectiveTtl = Page::nextScheduledTransitionTtl(maxTtl: (int) $cacheTtl);
+            $cached = Cache::remember($cacheKey, $effectiveTtl, function () {
                 return $this->buildXml();
             });
 
@@ -233,7 +234,8 @@ class SitemapGenerator
         $changefreq = (string) config('sitemap.models.pages.changefreq', 'weekly');
 
         $pages = Page::query()
-            ->where('is_visible', true)
+            ->published()
+            ->with('parent')
             ->get();
 
         foreach ($pages as $page) {
@@ -251,7 +253,7 @@ class SitemapGenerator
             foreach ($availableLocales as $locale) {
                 $slug = $rawSlugs[$locale] ?? null;
                 if (filled($slug)) {
-                    $slugTrimmed = ltrim($slug, '/');
+                    $slugTrimmed = ltrim($page->getNestedSlug($locale), '/');
 
                     // If it's a home slug (e.g. 'home' or 'pocetna') on default locale, point to /
                     if (in_array(strtolower($slugTrimmed), ['home', 'pocetna', 'homepage']) && $locale === $defaultLocale) {

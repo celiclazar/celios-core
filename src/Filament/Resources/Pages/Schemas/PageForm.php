@@ -7,6 +7,7 @@ use Celios\Core\Filament\Helpers\SeoSchemaHelper;
 use Celios\Core\Models\Page;
 use Celios\Core\Services\ModuleManager;
 use Filament\Forms\Components\Builder;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -55,9 +56,58 @@ class PageForm
                         }
                     }),
 
-                Toggle::make('is_visible')
-                    ->label(fn () => __('fields.visible_on_site'))
-                    ->default(true),
+                Grid::make(2)
+                    ->columnSpanFull()
+                    ->schema([
+                        Select::make('parent_id')
+                            ->label(fn () => __('fields.parent_page'))
+                            ->placeholder(fn () => __('fields.root_level'))
+                            ->searchable()
+                            ->nullable()
+                            ->hidden(function (?Page $record, callable $get): bool {
+                                $pageType = $record ? $record->type : PageType::tryFrom((string) $get('type'));
+
+                                return $pageType?->isSystem() ?? false;
+                            })
+                            ->options(function (?Page $record): array {
+                                $excludedIds = [];
+                                if ($record?->exists) {
+                                    $excludedIds = self::descendantAndSelfIds($record);
+                                }
+
+                                return Page::query()
+                                    ->standard()
+                                    ->when($excludedIds !== [], fn ($q) => $q->whereNotIn('id', $excludedIds))
+                                    ->orderBy('id')
+                                    ->get()
+                                    ->mapWithKeys(fn (Page $p): array => [
+                                        $p->id => $p->displayTitle().' (/'.$p->getNestedSlug().')',
+                                    ])
+                                    ->all();
+                            }),
+
+                        Toggle::make('is_visible')
+                            ->label(fn () => __('fields.visible_on_site'))
+                            ->default(true)
+                            ->inline(false),
+                    ]),
+
+                Grid::make(2)
+                    ->columnSpanFull()
+                    ->schema([
+                        DateTimePicker::make('published_at')
+                            ->label(fn () => __('fields.published_at'))
+                            ->helperText(fn () => __('fields.published_at_helper'))
+                            ->seconds(false)
+                            ->nullable(),
+
+                        DateTimePicker::make('unpublished_at')
+                            ->label(fn () => __('fields.unpublished_at'))
+                            ->helperText(fn () => __('fields.unpublished_at_helper'))
+                            ->seconds(false)
+                            ->nullable()
+                            ->after('published_at'),
+                    ]),
 
                 Section::make(__('fields.translations'))
                     ->icon('heroicon-o-language')
@@ -118,7 +168,10 @@ class PageForm
                             ->unique(
                                 table: 'pages',
                                 column: "slug->{$lang}",
-                                ignoreRecord: true
+                                ignoreRecord: true,
+                                modifyRuleUsing: fn ($rule, callable $get) => $rule
+                                    ->whereNull('deleted_at')
+                                    ->where('parent_id', $get('parent_id') ?: null),
                             )
                             ->helperText(function (?Page $record, callable $get) {
                                 $pageType = $record ? $record->type : PageType::tryFrom((string) $get('type'));
@@ -130,5 +183,34 @@ class PageForm
                             }),
                     ]),
             ]);
+    }
+
+    /**
+     * Collect this page's ID and all descendant page IDs to prevent circular parent selection.
+     *
+     * @return array<int, int>
+     */
+    protected static function descendantAndSelfIds(Page $page): array
+    {
+        $ids = [(int) $page->getKey()];
+        $frontier = [(int) $page->getKey()];
+
+        while ($frontier !== [] && count($ids) < 500) {
+            $childIds = Page::withTrashed()
+                ->whereIn('parent_id', $frontier)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $frontier = [];
+            foreach ($childIds as $cid) {
+                if (! in_array($cid, $ids, true)) {
+                    $ids[] = $cid;
+                    $frontier[] = $cid;
+                }
+            }
+        }
+
+        return $ids;
     }
 }

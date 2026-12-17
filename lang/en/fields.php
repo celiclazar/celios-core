@@ -96,7 +96,16 @@ return [
     // Common entity attributes
     'active' => 'Active',
     'is_published' => 'Published',
-    'published_at' => 'Published At',
+    'published_at' => 'Publish Date',
+    'published_at_helper' => 'Optional. Leave empty to publish immediately when visible.',
+    'unpublished_at' => 'Unpublish Date',
+    'unpublished_at_helper' => 'Optional. Automatically hides the page after this date/time.',
+    'parent_page' => 'Parent Page',
+    'publishing_status' => 'Status',
+    'status_published' => 'Published',
+    'status_scheduled' => 'Scheduled',
+    'status_expired' => 'Expired',
+    'status_hidden' => 'Hidden',
     'order' => 'Order',
     'limit' => 'Limit',
 ];

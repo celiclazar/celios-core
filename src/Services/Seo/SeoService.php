@@ -91,10 +91,19 @@ class SeoService
             $jsonLd[] = $this->buildWebSiteSchema($siteName, $locale);
 
             if ($page->type !== PageType::HOME) {
-                $jsonLd[] = $this->buildBreadcrumbSchema([
+                $breadcrumbs = [
                     ['name' => $siteName, 'url' => $this->homeUrl($locale)],
-                    ['name' => $pageTitle, 'url' => $canonical],
-                ]);
+                ];
+
+                $trail = $page->ancestorTrail();
+                $lastIndex = count($trail) - 1;
+                foreach ($trail as $idx => $ancestor) {
+                    $crumbTitle = (string) ($ancestor->getTranslation('title', $locale, true) ?: $siteName);
+                    $crumbUrl = $idx === $lastIndex ? $canonical : $ancestor->getUrl($locale);
+                    $breadcrumbs[] = ['name' => $crumbTitle, 'url' => $crumbUrl];
+                }
+
+                $jsonLd[] = $this->buildBreadcrumbSchema($breadcrumbs);
             }
 
             if ($faqSchema = $this->buildFaqSchemaFromBlocks($blocks, $locale)) {

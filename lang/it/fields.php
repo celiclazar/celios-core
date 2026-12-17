@@ -96,7 +96,16 @@ return [
     // Common entity attributes
     'active' => 'Attivo',
     'is_published' => 'Pubblicato',
-    'published_at' => 'Pubblicato il',
+    'published_at' => 'Data di pubblicazione',
+    'published_at_helper' => 'Opzionale. Lascia vuoto per pubblicare subito quando visibile.',
+    'unpublished_at' => 'Data di scadenza',
+    'unpublished_at_helper' => 'Opzionale. Nasconde automaticamente la pagina dopo questa data/ora.',
+    'parent_page' => 'Pagina Genitore',
+    'publishing_status' => 'Stato',
+    'status_published' => 'Pubblicata',
+    'status_scheduled' => 'Pianificata',
+    'status_expired' => 'Scaduta',
+    'status_hidden' => 'Nascosta',
     'order' => 'Ordine',
     'limit' => 'Limite',
 ];

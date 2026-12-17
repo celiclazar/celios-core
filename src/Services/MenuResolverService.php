@@ -4,6 +4,7 @@ namespace Celios\Core\Services;
 
 use Celios\Core\Models\Menu;
 use Celios\Core\Models\MenuItem;
+use Celios\Core\Models\Page;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
@@ -61,18 +62,23 @@ class MenuResolverService
             return collect([]);
         }
 
-        $data = $menu->menuItems->map(function (MenuItem $item) use ($locale) {
-            return [
-                'id' => $item->id,
-                'parent_id' => $item->parent_id,
-                'target' => $item->target ?? '_self',
-                'title' => $this->resolveTitle($item, $locale),
-                'url' => $this->resolveUrl($item, $locale),
-            ];
-        })->toArray();
+        $data = $menu->menuItems
+            ->filter(fn (MenuItem $item): bool => $this->isMenuItemLinkableVisible($item))
+            ->map(function (MenuItem $item) use ($locale) {
+                return [
+                    'id' => $item->id,
+                    'parent_id' => $item->parent_id,
+                    'target' => $item->target ?? '_self',
+                    'title' => $this->resolveTitle($item, $locale),
+                    'url' => $this->resolveUrl($item, $locale),
+                ];
+            })
+            ->values()
+            ->toArray();
 
         try {
-            Cache::put($cacheKey, $data, now()->addDay());
+            $ttl = Page::nextScheduledTransitionTtl(maxTtl: 86400);
+            Cache::put($cacheKey, $data, $ttl);
         } catch (\Throwable $e) {
             // Ignore cache write failure
         }
@@ -128,23 +134,44 @@ class MenuResolverService
             return $this->getMenu($fallbackKey, $locale);
         }
 
-        $data = $menu->menuItems->map(function (MenuItem $item) use ($locale) {
-            return [
-                'id' => $item->id,
-                'parent_id' => $item->parent_id,
-                'target' => $item->target ?? '_self',
-                'title' => $this->resolveTitle($item, $locale),
-                'url' => $this->resolveUrl($item, $locale),
-            ];
-        })->toArray();
+        $data = $menu->menuItems
+            ->filter(fn (MenuItem $item): bool => $this->isMenuItemLinkableVisible($item))
+            ->map(function (MenuItem $item) use ($locale) {
+                return [
+                    'id' => $item->id,
+                    'parent_id' => $item->parent_id,
+                    'target' => $item->target ?? '_self',
+                    'title' => $this->resolveTitle($item, $locale),
+                    'url' => $this->resolveUrl($item, $locale),
+                ];
+            })
+            ->values()
+            ->toArray();
 
         try {
-            Cache::put($cacheKey, $data, now()->addDay());
+            $ttl = Page::nextScheduledTransitionTtl(maxTtl: 86400);
+            Cache::put($cacheKey, $data, $ttl);
         } catch (\Throwable $e) {
             // Ignore cache write failure
         }
 
         return collect($this->buildTree($data));
+    }
+
+    /**
+     * Hide menu links targeting unpublished, scheduled, expired, or soft-deleted Pages.
+     */
+    protected function isMenuItemLinkableVisible(MenuItem $item): bool
+    {
+        if ($item->linkable_type === Page::class && $item->linkable_id !== null) {
+            if (! $item->linkable instanceof Page) {
+                return false;
+            }
+
+            return $item->linkable->isPublishedNow();
+        }
+
+        return true;
     }
 
     /**

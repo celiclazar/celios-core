@@ -122,10 +122,8 @@ class EditPage extends EditRecord
                 ->url(function () {
                     /** @var Page $record */
                     $record = $this->getRecord();
-                    $locale = app()->getLocale();
-                    $slug = $record->getTranslation('slug', $locale);
 
-                    return url("/{$locale}/{$slug}?preview=true");
+                    return $record->getUrl(app()->getLocale()).'?preview=true';
                 }),
 
             Action::make('duplicate')

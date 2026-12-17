@@ -24,11 +24,22 @@
     $ctaUrl = $rawCtaUrl !== '' ? safe_url($rawCtaUrl, allowMailtoTel: true, fallback: '') : '';
     $ctaNewTab = (bool) setting('header_cta_new_tab', '0');
     $hasHeaderCta = $ctaLabel !== '' && $ctaUrl !== '';
+
+    $fallbackLinks = [
+        ['title' => $locale === 'sr' ? 'Mogućnosti' : ($locale === 'it' ? 'Funzionalità' : 'Features'), 'url' => '#features', 'target' => '_self'],
+        ['title' => $locale === 'sr' ? 'Naš rad' : ($locale === 'it' ? 'Progetti' : 'Our work'), 'url' => '#work', 'target' => '_self'],
+        ['title' => $locale === 'sr' ? 'Kako radi' : ($locale === 'it' ? 'Come funziona' : 'How it works'), 'url' => '#how', 'target' => '_self'],
+    ];
+
+    $mobileItems = $headerItems->isNotEmpty() ? $headerItems->values()->all() : $fallbackLinks;
 @endphp
 
 <!-- TOP HEADER / NAVIGATION -->
-<header class="sticky top-0 z-50 w-full bg-surface/90 backdrop-blur-xl border-b border-surface-container-high/70 transition-colors" x-data="{ mobileMenuOpen: false }">
-    <div class="max-w-max-content-width mx-auto px-gutter-md sm:px-gutter-lg py-5 flex items-center justify-between gap-4">
+<header class="sticky top-0 z-50 w-full bg-surface/95 backdrop-blur-xl border-b border-surface-container-high transition-colors"
+        x-data="{ mobileMenuOpen: false }"
+        @click.outside="mobileMenuOpen = false"
+        @keydown.escape.window="mobileMenuOpen = false">
+    <div class="max-w-max-content-width mx-auto px-5 sm:px-gutter-lg py-2.5 md:py-5 flex items-center justify-between gap-4 relative z-20">
 
         <!-- Brand Wordmark / Logo -->
         <a aria-label="{{ $brand?->name ?? 'Home' }}" class="inline-flex items-center gap-2.5 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-md" href="{{ url('/' . $locale) }}">
@@ -71,12 +82,12 @@
                                  x-transition:leave="transition ease-in duration-100"
                                  x-transition:leave-start="opacity-100 translate-y-0 scale-100"
                                  x-transition:leave-end="opacity-0 translate-y-1 scale-95"
-                                 class="absolute left-0 z-50 mt-2 w-56 origin-top-left rounded-xl bg-surface-container-low/95 backdrop-blur-xl p-1.5 shadow-xl border border-surface-container-high/80 focus:outline-none"
+                                 class="absolute left-0 z-50 mt-2 w-56 origin-top-left rounded-xl bg-surface-container-low/95 backdrop-blur-xl p-1.5 shadow-xl border border-outline-variant focus:outline-none"
                                  style="display: none;">
                                 @if($item['url'] && $item['url'] !== '#')
                                     <a href="{{ $item['url'] }}"
                                        target="{{ $item['target'] ?? '_self' }}"
-                                       class="block rounded-lg px-3 py-2 text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors border-b border-surface-container-high/50 mb-1">
+                                       class="block rounded-lg px-3 py-2 text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors border-b border-outline-variant/60 mb-1">
                                         {{ $item['title'] }} &rarr;
                                     </a>
                                 @endif
@@ -100,19 +111,17 @@
                     @endif
                 @endforeach
             @else
-                {{-- Default Section Anchor Links --}}
-                <a class="hover:text-on-surface transition-colors duration-200 py-1" href="#features">{{ $locale === 'sr' ? 'Mogućnosti' : ($locale === 'it' ? 'Funzionalità' : 'Features') }}</a>
-                <a class="hover:text-on-surface transition-colors duration-200 py-1" href="#work">{{ $locale === 'sr' ? 'Naš rad' : ($locale === 'it' ? 'Progetti' : 'Our work') }}</a>
-                <a class="hover:text-on-surface transition-colors duration-200 py-1" href="#how">{{ $locale === 'sr' ? 'Kako radi' : ($locale === 'it' ? 'Come funziona' : 'How it works') }}</a>
-                <a class="hover:text-on-surface transition-colors duration-200 py-1" href="#about">{{ $locale === 'sr' ? 'O nama' : ($locale === 'it' ? 'Chi siamo' : 'About') }}</a>
+                @foreach($fallbackLinks as $link)
+                    <a class="hover:text-on-surface transition-colors duration-200 py-1" href="{{ $link['url'] }}">{{ $link['title'] }}</a>
+                @endforeach
             @endif
         </nav>
 
         <!-- Right Utility Actions -->
-        <div class="flex items-center gap-3 sm:gap-4 shrink-0">
+        <div class="flex items-center gap-2.5 sm:gap-4 shrink-0">
             @if(count($navLocales) > 1)
                 <!-- Language Switcher Dynamic -->
-                <div class="flex items-center gap-0.5 p-0.5 rounded-lg bg-surface-container-low border border-surface-container-high/70">
+                <div class="flex items-center gap-0.5 p-0.5 rounded-lg bg-surface-container-low border border-outline-variant/80">
                     @foreach($navLocales as $code => $labelName)
                         @php
                             $codeUpper = strtoupper($code);
@@ -141,91 +150,92 @@
             @endif
 
             @if($hasHeaderCta)
-                <!-- Optional Header CTA Button -->
+                <!-- Optional Header CTA Button (Desktop) -->
                 <a href="{{ $ctaUrl }}"
                    @if($ctaNewTab) target="_blank" rel="noopener noreferrer" @endif
-                   class="hidden sm:inline-flex items-center justify-center bg-on-surface text-surface font-semibold text-sm px-[18px] py-2.5 rounded-lg transition-all duration-200 hover:-translate-y-px hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+                   class="hidden md:inline-flex items-center justify-center bg-on-surface text-surface font-semibold text-sm px-[18px] py-2.5 rounded-lg transition-all duration-200 hover:-translate-y-px hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
                     {{ $ctaLabel }}
                 </a>
             @endif
 
-            <!-- Mobile Hamburger Button -->
+            <!-- Animated 2-Bar Morphing Mobile Hamburger Button -->
             <button @click="mobileMenuOpen = !mobileMenuOpen"
                     type="button"
-                    class="md:hidden inline-flex items-center justify-center p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low focus:outline-none cursor-pointer transition-colors"
-                    aria-label="Toggle Navigation Menu"
+                    class="md:hidden w-11 h-11 rounded-[10px] border bg-surface-container-low relative cursor-pointer p-0 transition-colors duration-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                    :class="mobileMenuOpen ? 'border-primary' : 'border-outline-variant'"
+                    aria-label="Menu"
                     :aria-expanded="mobileMenuOpen.toString()">
-                <svg x-show="!mobileMenuOpen" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <line x1="4" y1="7" x2="20" y2="7" />
-                    <line x1="4" y1="12" x2="20" y2="12" />
-                    <line x1="4" y1="17" x2="20" y2="17" />
-                </svg>
-                <svg x-show="mobileMenuOpen" x-cloak class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
+                <span class="absolute left-3 right-3 top-[16px] h-0.5 rounded-[1px] bg-on-surface transition-transform duration-350"
+                      :style="mobileMenuOpen ? 'transform: translateY(5px) rotate(45deg)' : 'transform: none'"></span>
+                <span class="absolute left-3 right-3 top-[26px] h-0.5 rounded-[1px] bg-on-surface transition-transform duration-350"
+                      :style="mobileMenuOpen ? 'transform: translateY(-5px) rotate(-45deg)' : 'transform: none'"></span>
             </button>
         </div>
     </div>
 
-    <!-- Mobile Menu Drawer -->
-    <div x-show="mobileMenuOpen"
-         @click.outside="mobileMenuOpen = false"
-         x-cloak
-         x-transition:enter="transition ease-out duration-200"
-         x-transition:enter-start="opacity-0 -translate-y-2"
-         x-transition:enter-end="opacity-100 translate-y-0"
-         x-transition:leave="transition ease-in duration-150"
-         x-transition:leave-start="opacity-100 translate-y-0"
-         x-transition:leave-end="opacity-0 -translate-y-2"
-         class="md:hidden border-t border-surface-container-high/70 bg-surface/95 backdrop-blur-xl px-gutter-md pt-3 pb-5 space-y-1 shadow-xl"
-         style="display: none;">
-        @if($headerItems->isNotEmpty())
-            @foreach($headerItems as $item)
+    <!-- Circular Clip-Path Reveal Mobile Menu Drawer -->
+    <div class="md:hidden celios-mobile-drawer absolute left-0 right-0 top-full overflow-hidden bg-surface-container-lowest border-b border-outline-variant shadow-2xl z-10"
+         style="clip-path: circle(0px at calc(100% - 42px) 0px); visibility: hidden;"
+         :style="mobileMenuOpen ? 'clip-path: circle(1200px at calc(100% - 42px) 0px); visibility: visible;' : 'clip-path: circle(0px at calc(100% - 42px) 0px); visibility: hidden;'">
+        <div class="relative px-5 pt-2 pb-7">
+            @foreach($mobileItems as $idx => $item)
+                @php
+                    $delay = number_format(0.2 + ($idx * 0.07), 2, '.', '');
+                @endphp
                 @if(!empty($item['children']))
-                    <div x-data="{ subOpen: false }" class="py-0.5">
+                    <div x-data="{ subOpen: false }"
+                         class="relative transition-all duration-[450ms]"
+                         :style="mobileMenuOpen ? 'opacity:1; transform:none; transition-delay:{{ $delay }}s' : 'opacity:0; transform:translateY(-10px); transition-delay:0s'">
                         <button @click="subOpen = !subOpen"
                                 type="button"
-                                class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors cursor-pointer">
-                            <span>{{ $item['title'] }}</span>
-                            <svg class="w-4 h-4 transition-transform duration-200" :class="{ 'rotate-180': subOpen }" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-                            </svg>
+                                class="w-full relative flex items-center gap-3.5 py-4 text-left cursor-pointer focus:outline-none">
+                            <span class="flex-1 text-[22px] font-medium tracking-[-0.02em] text-on-surface">{{ $item['title'] }}</span>
+                            <span aria-hidden="true"
+                                  class="text-on-surface-variant transition-transform duration-300"
+                                  :class="{ 'rotate-90 text-primary': subOpen }">&rarr;</span>
+                            <span aria-hidden="true"
+                                  class="absolute left-0 right-0 bottom-0 h-px bg-outline-variant origin-left transition-transform duration-700 ease-[cubic-bezier(.65,0,.35,1)]"
+                                  :style="mobileMenuOpen ? 'transform:scaleX(1); transition-delay:{{ $delay }}s' : 'transform:scaleX(0); transition-delay:0s'"></span>
                         </button>
-                        <div x-show="subOpen" class="pl-4 space-y-1 mt-1">
+                        <div x-show="subOpen" x-cloak class="pl-3 pb-3 pt-1 space-y-1">
                             @if($item['url'] && $item['url'] !== '#')
-                                <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="block px-3 py-1.5 rounded-lg text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors">
+                                <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" @click="mobileMenuOpen = false" class="block py-2 text-sm font-semibold text-on-surface-variant hover:text-on-surface transition-colors">
                                     {{ $item['title'] }} &rarr;
                                 </a>
                             @endif
                             @foreach($item['children'] as $child)
-                                <a href="{{ $child['url'] }}" target="{{ $child['target'] ?? '_self' }}" class="block px-3 py-1.5 rounded-lg text-sm text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors">
+                                <a href="{{ $child['url'] }}" target="{{ $child['target'] ?? '_self' }}" @click="mobileMenuOpen = false" class="block py-2 text-base text-on-surface-variant hover:text-on-surface transition-colors">
                                     {{ $child['title'] }}
                                 </a>
                             @endforeach
                         </div>
                     </div>
                 @else
-                    <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="block px-3 py-2 rounded-lg text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors">
-                        {{ $item['title'] }}
+                    <a href="{{ $item['url'] }}"
+                       target="{{ $item['target'] ?? '_self' }}"
+                       @click="mobileMenuOpen = false"
+                       class="relative flex items-center gap-3.5 py-4 transition-all duration-[450ms]"
+                       :style="mobileMenuOpen ? 'opacity:1; transform:none; transition-delay:{{ $delay }}s' : 'opacity:0; transform:translateY(-10px); transition-delay:0s'">
+                        <span class="flex-1 text-[22px] font-medium tracking-[-0.02em] text-on-surface">{{ $item['title'] }}</span>
+                        <span aria-hidden="true"
+                              class="text-on-surface-variant transition-transform duration-500"
+                              :style="mobileMenuOpen ? 'transform:none; transition-delay:{{ $delay }}s' : 'transform:translateX(-16px); transition-delay:0s'">&rarr;</span>
+                        <span aria-hidden="true"
+                              class="absolute left-0 right-0 bottom-0 h-px bg-outline-variant origin-left transition-transform duration-700 ease-[cubic-bezier(.65,0,.35,1)]"
+                              :style="mobileMenuOpen ? 'transform:scaleX(1); transition-delay:{{ $delay }}s' : 'transform:scaleX(0); transition-delay:0s'"></span>
                     </a>
                 @endif
             @endforeach
-        @else
-            <a class="block px-3 py-2 rounded-lg text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" href="#features">{{ $locale === 'sr' ? 'Mogućnosti' : ($locale === 'it' ? 'Funzionalità' : 'Features') }}</a>
-            <a class="block px-3 py-2 rounded-lg text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" href="#work">{{ $locale === 'sr' ? 'Naš rad' : ($locale === 'it' ? 'Progetti' : 'Our work') }}</a>
-            <a class="block px-3 py-2 rounded-lg text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" href="#how">{{ $locale === 'sr' ? 'Kako radi' : ($locale === 'it' ? 'Come funziona' : 'How it works') }}</a>
-            <a class="block px-3 py-2 rounded-lg text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors" href="#about">{{ $locale === 'sr' ? 'O nama' : ($locale === 'it' ? 'Chi siamo' : 'About') }}</a>
-        @endif
 
-        @if($hasHeaderCta)
-            <div class="pt-3 mt-2 border-t border-surface-container-high/60">
+            @if($hasHeaderCta)
                 <a href="{{ $ctaUrl }}"
                    @if($ctaNewTab) target="_blank" rel="noopener noreferrer" @endif
-                   class="w-full inline-flex items-center justify-center bg-on-surface text-surface font-semibold text-sm px-[18px] py-2.5 rounded-lg transition-opacity hover:opacity-90">
+                   @click="mobileMenuOpen = false"
+                   class="mt-5 block w-full text-center bg-primary text-on-primary font-semibold text-base p-4 rounded-lg transition-all duration-400 hover:-translate-y-px"
+                   :style="mobileMenuOpen ? 'opacity:1; transform:none; transition-delay:0.5s' : 'opacity:0; transform:translateY(-10px); transition-delay:0s'">
                     {{ $ctaLabel }}
                 </a>
-            </div>
-        @endif
+            @endif
+        </div>
     </div>
 </header>

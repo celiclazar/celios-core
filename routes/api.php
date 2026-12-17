@@ -57,7 +57,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/settings', [SettingsController::class, 'index']);
     Route::get('/pages', [PageController::class, 'index']);
     Route::get('/pages/home', [PageController::class, 'home']);
-    Route::get('/pages/{slug}', [PageController::class, 'show']);
+    Route::get('/pages/{slug}', [PageController::class, 'show'])->where('slug', '.*');
 
     Route::get('/menus', [MenuController::class, 'index']);
     Route::get('/menus/{key}', [MenuController::class, 'show']);
