@@ -23,6 +23,13 @@ trait SyncsLocalizedSlugs
     protected static ?WeakMap $pendingRedirectOldPaths = null;
 
     /**
+     * Snapshotted descendant page IDs before a parent Page is deleted (for force-delete where FK sets parent_id=null).
+     *
+     * @var WeakMap<Model, array<int, int>>|null
+     */
+    protected static ?WeakMap $pendingDeletedDescendantIds = null;
+
+    /**
      * Suffix used for alias path keys (e.g. default-locale pages reachable both at `/slug` and `/sr/slug`).
      */
     protected static string $redirectAliasSuffix = '@prefixed';
@@ -144,8 +151,42 @@ trait SyncsLocalizedSlugs
             }
         });
 
+        static::deleting(function (Model $model): void {
+            if (! $model instanceof Page || ! $model->exists) {
+                return;
+            }
+
+            $descendantIds = array_map(
+                static fn (Category|Page $descendant): int => (int) $descendant->getKey(),
+                static::loadDescendants($model),
+            );
+
+            if ($descendantIds !== []) {
+                static::$pendingDeletedDescendantIds ??= new WeakMap;
+                static::$pendingDeletedDescendantIds[$model] = $descendantIds;
+            }
+        });
+
         static::deleted(function (Model $model): void {
             CmsSlug::removeFor($model);
+
+            if ($model instanceof Page) {
+                $descendants = static::loadDescendants($model);
+
+                if (static::$pendingDeletedDescendantIds !== null && isset(static::$pendingDeletedDescendantIds[$model])) {
+                    $snapshottedIds = static::$pendingDeletedDescendantIds[$model];
+                    unset(static::$pendingDeletedDescendantIds[$model]);
+
+                    if ($descendants === [] && $snapshottedIds !== []) {
+                        $descendants = Page::query()->whereKey($snapshottedIds)->get()->all();
+                    }
+                }
+
+                foreach ($descendants as $descendantPage) {
+                    $descendantPage->unsetRelation('parent');
+                    static::syncModelSlugs($descendantPage);
+                }
+            }
         });
 
         if (method_exists(static::class, 'restoring')) {
@@ -197,6 +238,13 @@ trait SyncsLocalizedSlugs
         if (method_exists(static::class, 'restored')) {
             static::restored(function (Model $model): void {
                 static::syncModelSlugs($model);
+
+                if ($model instanceof Page) {
+                    foreach (static::loadDescendants($model) as $descendantPage) {
+                        $descendantPage->unsetRelation('parent');
+                        static::syncModelSlugs($descendantPage);
+                    }
+                }
 
                 if (static::supportsAutoRedirects($model) && static::isPubliclyLiveForRedirect($model)) {
                     static::clearShadowingRedirectsFor($model);

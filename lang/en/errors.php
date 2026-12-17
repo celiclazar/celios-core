@@ -31,6 +31,13 @@ return [
     '500_message' => 'An unexpected server condition occurred while processing your request. Our technical team has been notified.',
 
     '503_badge' => '503 Maintenance',
-    '503_title' => 'System Under Maintenance',
-    '503_message' => 'We are currently performing scheduled maintenance or system upgrades. We will be back online shortly.',
+    '503_title' => 'We will be right back.',
+    '503_message' => 'Our website is getting a short scheduled update. Everything will be back online shortly. Thank you for your patience.',
+    '503_contact' => 'Contact',
+    '503_what_is_happening' => 'What is happening',
+    '503_status_default' => 'Scheduled update',
+    '503_expected_back' => 'Expected back',
+    '503_expected_default' => 'Shortly',
+    '503_urgent_prefix' => 'Need us urgently? Write to',
+    '503_website_by' => 'Website by',
 ];

@@ -31,6 +31,13 @@ return [
     '500_message' => 'Došlo je do neočekivanog problema prilikom obrade vašeg zahteva. Naš tehnički tim radi na rešavanju.',
 
     '503_badge' => '503 Održavanje',
-    '503_title' => 'Sistem je u režimu održavanja',
-    '503_message' => 'Trenutno vršimo redovno održavanje i unapređenje sistema. Uskoro ćemo ponovo biti dostupni.',
+    '503_title' => 'Vraćamo se uskoro.',
+    '503_message' => 'Naš sajt trenutno dobija kratko planirano ažuriranje. Sve će ponovo biti dostupno za kratko vreme. Hvala na strpljenju.',
+    '503_contact' => 'Kontakt',
+    '503_what_is_happening' => 'Šta se dešava',
+    '503_status_default' => 'Planirano ažuriranje',
+    '503_expected_back' => 'Očekivani povratak',
+    '503_expected_default' => 'Uskoro',
+    '503_urgent_prefix' => 'Hitno ti trebamo? Piši na',
+    '503_website_by' => 'Sajt izradio',
 ];

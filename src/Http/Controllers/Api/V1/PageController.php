@@ -13,6 +13,7 @@ use Celios\Core\Services\Seo\SeoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -131,7 +132,18 @@ class PageController extends Controller
             ...SeoService::validationRules(),
         ]);
 
-        $page = Page::create($validated);
+        $this->assertUniqueSlugs(
+            $validated['slug'],
+            isset($validated['parent_id']) ? (int) $validated['parent_id'] : null,
+        );
+
+        try {
+            $page = Page::create($validated);
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages([
+                'parent_id' => [$e->getMessage()],
+            ]);
+        }
 
         return new PageResource($page);
     }
@@ -155,6 +167,34 @@ class PageController extends Controller
             'unpublished_at' => ['nullable', 'date', 'after:published_at'],
             ...SeoService::validationRules(),
         ]);
+
+        if (array_key_exists('published_at', $validated) || array_key_exists('unpublished_at', $validated)) {
+            $effectivePublishedAt = array_key_exists('published_at', $validated)
+                ? ($validated['published_at'] !== null ? Carbon::parse($validated['published_at']) : null)
+                : $page->published_at;
+            $effectiveUnpublishedAt = array_key_exists('unpublished_at', $validated)
+                ? ($validated['unpublished_at'] !== null ? Carbon::parse($validated['unpublished_at']) : null)
+                : $page->unpublished_at;
+
+            if ($effectivePublishedAt !== null && $effectiveUnpublishedAt !== null && $effectiveUnpublishedAt->lte($effectivePublishedAt)) {
+                $errorField = array_key_exists('unpublished_at', $validated) ? 'unpublished_at' : 'published_at';
+
+                throw ValidationException::withMessages([
+                    $errorField => [__('validation.after', ['attribute' => $errorField, 'date' => 'published_at'])],
+                ]);
+            }
+        }
+
+        if (array_key_exists('slug', $validated) || array_key_exists('parent_id', $validated)) {
+            $effectiveParentId = array_key_exists('parent_id', $validated)
+                ? ($validated['parent_id'] !== null ? (int) $validated['parent_id'] : null)
+                : $page->parent_id;
+            $slugsToCheck = is_array($validated['slug'] ?? null)
+                ? $validated['slug']
+                : ($page->getTranslations('slug') ?: []);
+
+            $this->assertUniqueSlugs($slugsToCheck, $effectiveParentId, (int) $page->id);
+        }
 
         if (array_key_exists('seo', $validated) && is_array($validated['seo'])) {
             $validated['seo'] = $page->mergeSeoData($validated['seo']);
@@ -269,5 +309,36 @@ class PageController extends Controller
             'message' => 'Revision restored to draft successfully.',
             'page' => new PageResource($page->fresh()),
         ]);
+    }
+
+    /**
+     * Ensure localized slugs are unique among sibling pages sharing the same parent.
+     *
+     * @param  array<string, mixed>  $slugs
+     */
+    protected function assertUniqueSlugs(array $slugs, ?int $parentId, ?int $ignorePageId = null): void
+    {
+        foreach ($slugs as $locale => $slug) {
+            if (! is_string($slug) || trim($slug) === '') {
+                continue;
+            }
+
+            $cleanSlug = ltrim(trim($slug), '/');
+            $exists = Page::query()
+                ->where("slug->{$locale}", $cleanSlug)
+                ->when(
+                    $parentId === null,
+                    fn ($q) => $q->whereNull('parent_id'),
+                    fn ($q) => $q->where('parent_id', $parentId),
+                )
+                ->when($ignorePageId !== null, fn ($q) => $q->where('id', '!=', $ignorePageId))
+                ->exists();
+
+            if ($exists) {
+                throw ValidationException::withMessages([
+                    "slug.{$locale}" => [__('validation.unique', ['attribute' => "slug.{$locale}"])],
+                ]);
+            }
+        }
     }
 }

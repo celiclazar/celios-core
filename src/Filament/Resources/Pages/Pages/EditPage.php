@@ -119,6 +119,7 @@ class EditPage extends EditRecord
                 ->icon('heroicon-o-eye')
                 ->color('gray')
                 ->openUrlInNewTab()
+                ->hidden(fn (): bool => $this->getRecord()->trashed())
                 ->url(function () {
                     /** @var Page $record */
                     $record = $this->getRecord();

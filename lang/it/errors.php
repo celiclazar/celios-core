@@ -31,6 +31,13 @@ return [
     '500_message' => 'Si è verificato un errore imprevisto durante l\'elaborazione della richiesta. Il nostro team tecnico è stato avvisato.',
 
     '503_badge' => '503 Manutenzione',
-    '503_title' => 'Sistema in Manutenzione',
-    '503_message' => 'Stiamo eseguendo interventi di manutenzione programmata. Torneremo online a breve.',
+    '503_title' => 'Torniamo subito.',
+    '503_message' => 'Il nostro sito sta ricevendo un breve aggiornamento programmato. Tutto tornerà online a breve. Grazie per la pazienza.',
+    '503_contact' => 'Contatti',
+    '503_what_is_happening' => 'Cosa sta succedendo',
+    '503_status_default' => 'Aggiornamento programmato',
+    '503_expected_back' => 'Ritorno previsto',
+    '503_expected_default' => 'A breve',
+    '503_urgent_prefix' => 'Hai bisogno urgente? Scrivi a',
+    '503_website_by' => 'Sito realizzato con',
 ];
